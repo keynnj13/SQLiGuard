@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\HistoryController as AdminHistoryController;
+use App\Http\Controllers\Admin\LabControlsController;
+use App\Http\Controllers\Admin\LabDataResetController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
@@ -54,5 +56,17 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
         Route::patch('users/{user}/deactivate', [UserController::class, 'deactivate'])->name('users.deactivate');
 
         Route::get('history', [AdminHistoryController::class, 'index'])->name('history.index');
+
+        // Lab Controls: the administrator's Vulnerable Mode setting. It can only
+        // make Vulnerable Mode stricter; it never applies outside `local`.
+        Route::get('lab-controls', [LabControlsController::class, 'show'])->name('lab-controls.show');
+        Route::patch('lab-controls/vulnerable-mode', [LabControlsController::class, 'updateVulnerableMode'])
+            ->middleware('throttle:lab-controls')
+            ->name('lab-controls.vulnerable-mode.update');
+
+        // Lab Controls: restore the fictitious lab demonstration data (typed confirmation).
+        Route::post('lab-controls/lab-data/reset', LabDataResetController::class)
+            ->middleware('throttle:lab-data-reset')
+            ->name('lab-controls.lab-data.reset');
     });
 });

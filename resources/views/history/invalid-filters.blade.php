@@ -1,5 +1,5 @@
 <x-layouts.app title="Invalid History Filters">
-    <h1 class="h3 mb-3">Invalid history filters</h1>
+    <x-page-header title="Invalid history filters" />
 
     <div class="alert alert-danger" role="alert">
         <p class="mb-2">The history could not be filtered:</p>

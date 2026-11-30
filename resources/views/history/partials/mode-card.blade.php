@@ -10,7 +10,7 @@
     $duration = $record->{$prefix.'_duration_us'};
     $truncated = $prefix === 'vulnerable' && $record->vulnerable_truncated;
 @endphp
-<section class="card h-100" aria-labelledby="{{ $prefix }}-mode-heading">
+<section class="card h-100 sg-mode {{ $prefix === 'vulnerable' ? 'sg-mode--vulnerable' : 'sg-mode--secure' }}" aria-labelledby="{{ $prefix }}-mode-heading">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h2 id="{{ $prefix }}-mode-heading" class="h5 mb-0">{{ $title }}</h2>
         @include('history.partials.mode-status', ['status' => $status])

@@ -1,29 +1,28 @@
 <x-layouts.app title="Comparison Details">
     @php($recordedAt = $record->created_at->timezone(config('app.timezone')))
 
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-            <h1 class="h3 mb-1">{{ $record->demonstration_type->demonstration()->title() }}</h1>
-            <p class="text-body-secondary mb-0">
+    <x-page-header :title="$record->demonstration_type->demonstration()->title()">
+        <x-slot:description>
+            <p>
                 Recorded <time datetime="{{ $record->created_at->toIso8601String() }}">{{ $recordedAt->format('Y-m-d H:i:s') }} ({{ config('app.timezone') }})</time>
             </p>
             @if ($showOwner)
-                <p class="text-body-secondary mb-0" data-owner>
+                <p data-owner>
                     Run by {{ $record->user->name }} &lt;{{ $record->user->email }}&gt;
                     @unless ($record->user->is_active)
-                        <span class="badge text-bg-danger ms-1">Inactive</span>
+                        <x-status-badge tone="danger" class="ms-1">Inactive</x-status-badge>
                     @endunless
                 </p>
             @endif
-        </div>
-        <div class="d-flex flex-wrap gap-2">
+        </x-slot:description>
+        <x-slot:actions>
             <a href="{{ route('demonstrations.show', $record->demonstration_type) }}" class="btn btn-primary btn-sm">Run this demonstration again</a>
             <a href="{{ route('history.index') }}" class="btn btn-outline-secondary btn-sm">Back to My Comparison History</a>
             @can('viewAll', App\Models\ComparisonRecord::class)
                 <a href="{{ route('admin.history.index') }}" class="btn btn-outline-secondary btn-sm">Back to All Comparison History</a>
             @endcan
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-page-header>
 
     @include('history.partials.privacy')
 

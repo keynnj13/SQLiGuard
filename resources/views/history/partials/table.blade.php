@@ -2,7 +2,7 @@
     History list. Expects $records (paginator), $filters (validated filters)
     and $showUser (administrator list: owner column, eager-loaded user).
 --}}
-<div class="card">
+<div class="card sg-card-accent">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <caption class="visually-hidden">Recorded comparisons, newest first</caption>
@@ -30,7 +30,7 @@
                             <td>
                                 {{ $record->user->name }}
                                 @unless ($record->user->is_active)
-                                    <span class="badge text-bg-danger ms-1">Inactive</span>
+                                    <x-status-badge tone="danger" class="ms-1">Inactive</x-status-badge>
                                 @endunless
                                 <div class="small text-body-secondary text-break">{{ $record->user->email }}</div>
                             </td>

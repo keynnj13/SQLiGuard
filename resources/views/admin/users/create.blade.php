@@ -1,9 +1,9 @@
 <x-layouts.app title="Create account">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <h1 class="h3 mb-3">Create account</h1>
+            <x-page-header title="Create account" />
 
-            <div class="card">
+            <div class="card sg-card-accent">
                 <div class="card-body p-4">
                     <form method="POST" action="{{ route('admin.users.store') }}" novalidate>
                         @csrf

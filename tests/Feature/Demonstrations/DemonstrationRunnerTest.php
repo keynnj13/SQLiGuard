@@ -8,6 +8,7 @@ use App\Demonstrations\ModeResult;
 use App\Enums\DemonstrationErrorCategory;
 use App\Enums\DemonstrationType;
 use Database\Seeders\LabDemoSeeder;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
@@ -22,6 +23,10 @@ use Tests\TestCase;
 #[Group('lab-database')]
 class DemonstrationRunnerTest extends TestCase
 {
+    // Vulnerable Mode availability reads the Lab Controls setting from the
+    // in-memory SQLite application database (migrated: enabled).
+    use LazilyRefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();

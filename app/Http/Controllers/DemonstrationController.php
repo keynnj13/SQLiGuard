@@ -29,6 +29,7 @@ class DemonstrationController extends Controller
         return view('demonstrations.index', [
             'types' => DemonstrationType::cases(),
             'vulnerableModeAvailable' => VulnerableMode::isAvailable(),
+            'vulnerableModeNotice' => VulnerableMode::state()->pageNotice(),
         ]);
     }
 
@@ -81,6 +82,7 @@ class DemonstrationController extends Controller
             'classificationRules' => $classification?->displayRules($fieldLabels) ?? [],
             'historyRecorded' => $historyRecorded,
             'vulnerableModeAvailable' => VulnerableMode::isAvailable(),
+            'vulnerableModeNotice' => VulnerableMode::state()->pageNotice(),
         ]);
     }
 }

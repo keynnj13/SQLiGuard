@@ -1,6 +1,1259 @@
 /*
  * SQLiGuard styles.
  * Bootstrap 5 is bundled from node_modules by Vite (no CDN), so the lab works
- * offline. Add project-specific rules below the import only when needed.
+ * offline. The design system below follows the import; see docs/ui-foundation.md.
+ *
+ * The palette comes from the official SQLiGuard logo
+ * (public/images/branding/sqliguard-logo.png): midnight navy, shield blue and
+ * teal on white.
+ *
+ * Bootstrap's stylesheet is already compiled: many component colours (buttons,
+ * focus rings, the navbar, pagination, alerts) are fixed hex values there, so
+ * changing a root --bs-* variable does not recolour them. Section 2 only remaps
+ * the --bs-* variables that the compiled CSS actually reads; the later sections
+ * set component-level variables or explicit rules from the --sg-* tokens.
  */
 @import 'bootstrap/dist/css/bootstrap.min.css';
+
+/* 1. Design tokens (application-owned). Text pairs were checked for WCAG AA. */
+:root {
+    /* Brand (from the official logo) */
+    --sg-color-navy: #0b2545;
+    --sg-color-navy-active: #071a33;
+    --sg-color-shield: #183664;
+    --sg-color-teal: #12a594;
+    --sg-color-teal-deep: #08796e;
+    --sg-color-teal-deep-hover: #066358;
+    --sg-color-mint: #e8f6f3;
+    --sg-color-mist: #f3f6fa;
+    --sg-color-white: #ffffff;
+    --sg-color-soft-border: #dce5ed;
+
+    /* Roles */
+    --sg-color-brand: var(--sg-color-navy);
+    --sg-color-brand-raised: var(--sg-color-shield);
+    --sg-color-on-brand: #ffffff;
+    --sg-color-on-brand-muted: #c5d3e3;
+    --sg-color-primary: var(--sg-color-navy);
+    --sg-color-primary-hover: var(--sg-color-shield);
+    --sg-color-primary-active: var(--sg-color-navy-active);
+    --sg-color-accent: var(--sg-color-teal-deep);
+    --sg-color-accent-hover: var(--sg-color-teal-deep-hover);
+    --sg-color-link: var(--sg-color-teal-deep);
+    --sg-color-link-hover: var(--sg-color-teal-deep-hover);
+
+    /* Text, surfaces and borders */
+    --sg-color-text: #102238;
+    --sg-color-text-muted: #52606d;
+    --sg-color-heading: var(--sg-color-navy);
+    --sg-color-code: #a61e4d;
+    --sg-color-page: var(--sg-color-mist);
+    --sg-color-surface: #ffffff;
+    --sg-color-surface-muted: #f6f8fb;
+    --sg-color-border: var(--sg-color-soft-border);
+    --sg-color-control-border: #7c8b9c;
+
+    /* Semantic states (the text label always carries the meaning) */
+    --sg-color-success: #1e7b3a;
+    --sg-color-success-bg: #e9f6ec;
+    --sg-color-success-active: #17602d;
+    --sg-color-danger: #b42318;
+    --sg-color-danger-bg: #fdecea;
+    --sg-color-danger-active: #912018;
+    --sg-color-warning: #f59e0b;
+    --sg-color-warning-text: #7a3e00;
+    --sg-color-warning-bg: #fff4e0;
+    --sg-color-warning-border: #b86e00;
+    --sg-color-warning-tag: #ffe7b8;
+    --sg-color-info: #1d5fbf;
+    --sg-color-info-bg: #eaf2fd;
+    --sg-color-neutral: #5a6878;
+    --sg-color-neutral-active: #48535f;
+
+    /* Code blocks (query previews) */
+    --sg-color-code-bg: var(--sg-color-navy);
+    --sg-color-code-text: #e6eef7;
+    --sg-color-code-muted: #9fb3c8;
+    --sg-color-code-input: #ffd27a;
+    --sg-color-code-placeholder: #5fd3c4;
+
+    /* Focus */
+    --sg-color-focus: var(--sg-color-teal-deep);
+    --sg-color-focus-on-dark: #5fd3c4;
+    --sg-focus-width: 3px;
+    --sg-focus-offset: 2px;
+
+    /* Typography */
+    --sg-font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --sg-font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --sg-font-size-xs: 0.75rem;
+    --sg-font-size-sm: 0.875rem;
+    --sg-font-size-base: 1rem;
+    --sg-font-size-lg: 1.125rem;
+    --sg-font-size-xl: 1.375rem;
+    --sg-font-size-2xl: 1.75rem;
+    --sg-font-size-3xl: 2.25rem;
+    --sg-font-size-display: clamp(2rem, 4.2vw, 3rem);
+
+    /* Shape, spacing and elevation */
+    --sg-radius-sm: 0.375rem;
+    --sg-radius: 0.625rem;
+    --sg-radius-lg: 0.875rem;
+    --sg-radius-xl: 1.25rem;
+    --sg-space-1: 0.25rem;
+    --sg-space-2: 0.5rem;
+    --sg-space-3: 1rem;
+    --sg-space-4: 1.5rem;
+    --sg-space-5: 3rem;
+    --sg-shadow-sm: 0 1px 2px rgba(11, 37, 69, 0.05), 0 2px 6px rgba(11, 37, 69, 0.06);
+    --sg-shadow-md: 0 6px 18px rgba(11, 37, 69, 0.1);
+    --sg-shadow-lg: 0 18px 48px rgba(11, 37, 69, 0.16);
+    --sg-content-max: 72rem;
+}
+
+/* 2. Bootstrap variables that the compiled stylesheet reads at runtime. */
+:root {
+    --bs-body-font-family: var(--sg-font-sans);
+    --bs-font-monospace: var(--sg-font-mono);
+    --bs-body-color: var(--sg-color-text);
+    --bs-body-color-rgb: 16, 34, 56;
+    --bs-emphasis-color: var(--sg-color-navy);
+    --bs-heading-color: var(--sg-color-heading);
+    --bs-secondary-color: var(--sg-color-text-muted);
+    --bs-secondary-color-rgb: 82, 96, 109;
+    --bs-tertiary-bg: var(--sg-color-page);
+    --bs-tertiary-bg-rgb: 243, 246, 250;
+    --bs-primary: var(--sg-color-navy);
+    --bs-primary-rgb: 11, 37, 69;
+    --bs-secondary: var(--sg-color-neutral);
+    --bs-secondary-rgb: 90, 104, 120;
+    --bs-success: var(--sg-color-success);
+    --bs-success-rgb: 30, 123, 58;
+    --bs-danger: var(--sg-color-danger);
+    --bs-danger-rgb: 180, 35, 24;
+    --bs-info: var(--sg-color-info);
+    --bs-info-rgb: 29, 95, 191;
+    --bs-link-color: var(--sg-color-link);
+    --bs-link-color-rgb: 8, 121, 110;
+    --bs-link-hover-color: var(--sg-color-link-hover);
+    --bs-link-hover-color-rgb: 6, 99, 88;
+    --bs-code-color: var(--sg-color-code);
+    --bs-border-color: var(--sg-color-border);
+    --bs-border-color-translucent: rgba(11, 37, 69, 0.12);
+    --bs-border-radius: var(--sg-radius);
+    --bs-border-radius-sm: var(--sg-radius-sm);
+    --bs-border-radius-lg: var(--sg-radius-lg);
+    --bs-focus-ring-color: rgba(8, 121, 110, 0.4);
+    --bs-form-invalid-color: var(--sg-color-danger);
+    --bs-form-invalid-border-color: var(--sg-color-danger);
+    --bs-form-valid-color: var(--sg-color-success);
+    --bs-form-valid-border-color: var(--sg-color-success);
+    --bs-success-bg-subtle: var(--sg-color-success-bg);
+    --bs-danger-bg-subtle: var(--sg-color-danger-bg);
+    --bs-info-bg-subtle: var(--sg-color-info-bg);
+    --bs-warning-bg-subtle: var(--sg-color-warning-bg);
+}
+
+/* 3. Base and typography */
+body {
+    background-color: var(--sg-color-page);
+    background-image:
+        radial-gradient(60rem 22rem at 0% 0%, rgba(18, 165, 148, 0.07), transparent 70%),
+        radial-gradient(50rem 20rem at 100% 0%, rgba(24, 54, 100, 0.06), transparent 70%);
+    background-repeat: no-repeat;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+h1, .h1, h2, .h2, h3, .h3, h4, .h4, h5, .h5, h6, .h6 {
+    color: var(--sg-color-heading);
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+
+.text-body-secondary {
+    line-height: 1.6;
+}
+
+code, kbd, pre, samp, .font-monospace {
+    font-family: var(--sg-font-mono);
+}
+
+.sg-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sg-space-2);
+    margin-bottom: var(--sg-space-2);
+    color: var(--sg-color-teal-deep);
+    font-size: var(--sg-font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.sg-eyebrow::before {
+    content: "";
+    width: 1.5rem;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--sg-color-teal);
+}
+
+.sg-lead {
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-lg);
+    line-height: 1.65;
+    max-width: 42rem;
+}
+
+.sg-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+}
+
+/*
+ * 4. Keyboard focus: a solid outline that does not depend on colour alone.
+ * Bootstrap removes outlines on these components and uses a faint shadow,
+ * so they are restored explicitly. On dark surfaces the ring is light teal.
+ */
+:where(a, button, summary, [tabindex]:not([tabindex="-1"])):focus-visible,
+.btn:focus-visible,
+.btn-close:focus-visible,
+.nav-link:focus-visible,
+.navbar-brand:focus-visible,
+.navbar-toggler:focus-visible,
+.dropdown-item:focus-visible,
+.page-link:focus-visible {
+    outline: var(--sg-focus-width) solid var(--sg-color-focus);
+    outline-offset: var(--sg-focus-offset);
+    box-shadow: none;
+}
+
+.navbar-toggler:focus,
+.btn-close:focus,
+.page-link:focus {
+    box-shadow: none;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+    border-color: var(--sg-color-accent);
+    outline: 2px solid var(--sg-color-focus);
+    outline-offset: var(--sg-focus-offset);
+    box-shadow: none;
+}
+
+#main-content:focus {
+    outline: none;
+}
+
+.sg-skip-link:focus {
+    position: absolute;
+    top: var(--sg-space-2);
+    left: var(--sg-space-2);
+    z-index: 1100;
+    padding: var(--sg-space-2) var(--sg-space-3);
+    border-radius: var(--sg-radius);
+    background-color: var(--sg-color-surface);
+    color: var(--sg-color-link);
+    font-weight: 600;
+    box-shadow: var(--sg-shadow-md);
+}
+
+/* 5. Form controls: boundaries at 3:1 or more against the surface. */
+.form-control,
+.form-select {
+    padding: 0.6rem 0.85rem;
+    border-color: var(--sg-color-control-border);
+    border-radius: var(--sg-radius);
+    background-color: var(--sg-color-surface);
+}
+
+.form-control-sm,
+.form-select-sm {
+    padding: 0.4rem 0.65rem;
+    border-radius: var(--sg-radius-sm);
+}
+
+.form-check-input {
+    border-color: var(--sg-color-control-border);
+}
+
+.form-label {
+    margin-bottom: 0.4rem;
+    color: var(--sg-color-navy);
+    font-weight: 600;
+}
+
+.form-text {
+    color: var(--sg-color-text-muted);
+}
+
+.sg-password-field {
+    position: relative;
+}
+
+.sg-password-field .form-control {
+    padding-right: 6.5rem;
+}
+
+.sg-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 0.4rem;
+    transform: translateY(-50%);
+    padding: 0.25rem 0.6rem;
+    border: 0;
+    border-radius: var(--sg-radius-sm);
+    background: transparent;
+    color: var(--sg-color-teal-deep);
+    font-size: var(--sg-font-size-sm);
+    font-weight: 600;
+}
+
+.sg-password-toggle:hover {
+    background-color: var(--sg-color-mint);
+}
+
+.sg-password-field .form-control.is-invalid ~ .sg-password-toggle {
+    right: 2.4rem;
+}
+
+/* 6. Buttons (Bootstrap fixes these colours, so they are set per variant). */
+.btn {
+    --bs-btn-font-weight: 600;
+    --bs-btn-padding-x: 1.1rem;
+    --bs-btn-padding-y: 0.55rem;
+    --bs-btn-border-radius: var(--sg-radius);
+    letter-spacing: 0.005em;
+}
+
+.btn-sm {
+    --bs-btn-padding-x: 0.75rem;
+    --bs-btn-padding-y: 0.3rem;
+    --bs-btn-border-radius: var(--sg-radius-sm);
+}
+
+.btn-lg {
+    --bs-btn-padding-x: 1.5rem;
+    --bs-btn-padding-y: 0.75rem;
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--sg-color-primary);
+    --bs-btn-border-color: var(--sg-color-primary);
+    --bs-btn-hover-bg: var(--sg-color-primary-hover);
+    --bs-btn-hover-border-color: var(--sg-color-primary-hover);
+    --bs-btn-active-bg: var(--sg-color-primary-active);
+    --bs-btn-active-border-color: var(--sg-color-primary-active);
+    --bs-btn-disabled-bg: var(--sg-color-primary);
+    --bs-btn-disabled-border-color: var(--sg-color-primary);
+    box-shadow: 0 1px 2px rgba(11, 37, 69, 0.2);
+}
+
+/* Deep teal: the accessible interactive teal (white text 5.29:1). */
+.btn-accent {
+    --bs-btn-color: #ffffff;
+    --bs-btn-bg: var(--sg-color-teal-deep);
+    --bs-btn-border-color: var(--sg-color-teal-deep);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--sg-color-teal-deep-hover);
+    --bs-btn-hover-border-color: var(--sg-color-teal-deep-hover);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--sg-color-teal-deep-hover);
+    --bs-btn-active-border-color: var(--sg-color-teal-deep-hover);
+    --bs-btn-disabled-color: #ffffff;
+    --bs-btn-disabled-bg: var(--sg-color-teal-deep);
+    --bs-btn-disabled-border-color: var(--sg-color-teal-deep);
+    box-shadow: 0 1px 2px rgba(8, 121, 110, 0.25);
+}
+
+.btn-danger {
+    --bs-btn-bg: var(--sg-color-danger);
+    --bs-btn-border-color: var(--sg-color-danger);
+    --bs-btn-hover-bg: var(--sg-color-danger-active);
+    --bs-btn-hover-border-color: var(--sg-color-danger-active);
+    --bs-btn-active-bg: var(--sg-color-danger-active);
+    --bs-btn-active-border-color: var(--sg-color-danger-active);
+    --bs-btn-disabled-bg: var(--sg-color-danger);
+    --bs-btn-disabled-border-color: var(--sg-color-danger);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--sg-color-navy);
+    --bs-btn-border-color: var(--sg-color-navy);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--sg-color-navy);
+    --bs-btn-hover-border-color: var(--sg-color-navy);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--sg-color-primary-active);
+    --bs-btn-active-border-color: var(--sg-color-primary-active);
+    --bs-btn-disabled-color: var(--sg-color-navy);
+    --bs-btn-disabled-border-color: var(--sg-color-navy);
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--sg-color-neutral);
+    --bs-btn-border-color: var(--sg-color-control-border);
+    --bs-btn-bg: var(--sg-color-surface);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--sg-color-neutral);
+    --bs-btn-hover-border-color: var(--sg-color-neutral);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--sg-color-neutral-active);
+    --bs-btn-active-border-color: var(--sg-color-neutral-active);
+    --bs-btn-disabled-color: var(--sg-color-neutral);
+    --bs-btn-disabled-border-color: var(--sg-color-control-border);
+}
+
+.btn-outline-danger {
+    --bs-btn-color: var(--sg-color-danger);
+    --bs-btn-border-color: var(--sg-color-danger);
+    --bs-btn-bg: var(--sg-color-surface);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--sg-color-danger);
+    --bs-btn-hover-border-color: var(--sg-color-danger);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--sg-color-danger-active);
+    --bs-btn-active-border-color: var(--sg-color-danger-active);
+    --bs-btn-disabled-color: var(--sg-color-danger);
+    --bs-btn-disabled-border-color: var(--sg-color-danger);
+}
+
+.btn-outline-success {
+    --bs-btn-color: var(--sg-color-success);
+    --bs-btn-border-color: var(--sg-color-success);
+    --bs-btn-bg: var(--sg-color-surface);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: var(--sg-color-success);
+    --bs-btn-hover-border-color: var(--sg-color-success);
+    --bs-btn-active-color: #ffffff;
+    --bs-btn-active-bg: var(--sg-color-success-active);
+    --bs-btn-active-border-color: var(--sg-color-success-active);
+    --bs-btn-disabled-color: var(--sg-color-success);
+    --bs-btn-disabled-border-color: var(--sg-color-success);
+}
+
+.btn-outline-light {
+    --bs-btn-color: #ffffff;
+    --bs-btn-border-color: rgba(255, 255, 255, 0.55);
+    --bs-btn-hover-color: var(--sg-color-navy);
+    --bs-btn-hover-bg: #ffffff;
+    --bs-btn-hover-border-color: #ffffff;
+    --bs-btn-active-color: var(--sg-color-navy);
+    --bs-btn-active-bg: #ffffff;
+    --bs-btn-active-border-color: #ffffff;
+}
+
+/* 7. Badges (status labels) */
+.badge {
+    --bs-badge-padding-x: 0.6em;
+    --bs-badge-padding-y: 0.4em;
+    --bs-badge-font-weight: 650;
+    --bs-badge-border-radius: var(--sg-radius-sm);
+    letter-spacing: 0.01em;
+}
+
+.text-bg-info {
+    color: #ffffff !important;
+}
+
+.text-bg-warning {
+    color: #000000 !important;
+}
+
+/* 8. Cards, panels, tables and pagination */
+.card {
+    --bs-card-border-color: var(--sg-color-border);
+    --bs-card-border-radius: var(--sg-radius-lg);
+    --bs-card-cap-bg: var(--sg-color-surface);
+    --bs-card-cap-padding-y: 0.9rem;
+    --bs-card-cap-padding-x: 1.25rem;
+    --bs-card-spacer-y: 1.25rem;
+    --bs-card-spacer-x: 1.25rem;
+    box-shadow: var(--sg-shadow-sm);
+}
+
+.card-header {
+    border-bottom-color: var(--sg-color-border);
+}
+
+.sg-card-accent {
+    border-top: 3px solid var(--sg-color-teal);
+}
+
+/* Destructive actions (lab data reset): red top edge, and the text says why. */
+.sg-card-danger {
+    border-color: #f3c3bd;
+    border-top: 4px solid var(--sg-color-danger);
+}
+
+.sg-card-danger > .card-header {
+    background-color: var(--sg-color-danger-bg);
+    border-bottom-color: #f3c3bd;
+}
+
+.sg-card-hover {
+    transition: box-shadow 0.15s ease;
+}
+
+.sg-card-hover:hover {
+    box-shadow: var(--sg-shadow-md);
+}
+
+.sg-feature-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: var(--sg-space-3);
+    border-radius: var(--sg-radius);
+    background-color: var(--sg-color-mint);
+    color: var(--sg-color-teal-deep);
+}
+
+.sg-feature-icon--navy {
+    background-color: rgba(11, 37, 69, 0.08);
+    color: var(--sg-color-navy);
+}
+
+.sg-feature-icon--warning {
+    background-color: var(--sg-color-warning-bg);
+    color: var(--sg-color-warning-text);
+}
+
+.sg-section-title {
+    display: flex;
+    align-items: center;
+    gap: var(--sg-space-2);
+    margin: var(--sg-space-4) 0 var(--sg-space-3);
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-sm);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sg-section-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background-color: var(--sg-color-border);
+}
+
+.table {
+    --bs-table-border-color: var(--sg-color-border);
+    --bs-table-hover-bg: rgba(18, 165, 148, 0.05);
+}
+
+.table > thead th {
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.table-light {
+    --bs-table-color: var(--sg-color-text);
+    --bs-table-bg: var(--sg-color-surface-muted);
+    --bs-table-border-color: var(--sg-color-border);
+}
+
+.nav-pills {
+    --bs-nav-pills-border-radius: var(--sg-radius-sm);
+    --bs-nav-pills-link-active-bg: var(--sg-color-navy);
+    --bs-nav-link-color: var(--sg-color-teal-deep);
+    --bs-nav-link-hover-color: var(--sg-color-teal-deep-hover);
+}
+
+.pagination {
+    --bs-pagination-color: var(--sg-color-navy);
+    --bs-pagination-hover-color: var(--sg-color-navy);
+    --bs-pagination-active-bg: var(--sg-color-navy);
+    --bs-pagination-active-border-color: var(--sg-color-navy);
+    --bs-pagination-focus-box-shadow: none;
+    --bs-pagination-border-radius: var(--sg-radius-sm);
+}
+
+/* 9. Alerts (Bootstrap sets their colours per variant). */
+.alert {
+    --bs-alert-border-radius: var(--sg-radius);
+    border-left-width: 4px;
+}
+
+.alert-info {
+    --bs-alert-color: var(--sg-color-info);
+    --bs-alert-bg: var(--sg-color-info-bg);
+    --bs-alert-border-color: #b9d0f2;
+    border-left-color: var(--sg-color-info);
+}
+
+.alert-success {
+    --bs-alert-color: var(--sg-color-success);
+    --bs-alert-bg: var(--sg-color-success-bg);
+    --bs-alert-border-color: #bfe3c9;
+    border-left-color: var(--sg-color-success);
+}
+
+.alert-warning {
+    --bs-alert-color: var(--sg-color-warning-text);
+    --bs-alert-bg: var(--sg-color-warning-bg);
+    --bs-alert-border-color: #f3d29a;
+    border-left-color: var(--sg-color-warning-border);
+}
+
+.alert-danger {
+    --bs-alert-color: var(--sg-color-danger);
+    --bs-alert-bg: var(--sg-color-danger-bg);
+    --bs-alert-border-color: #f3c3bd;
+    border-left-color: var(--sg-color-danger);
+}
+
+.alert-secondary,
+.alert-light {
+    --bs-alert-color: var(--sg-color-text);
+    --bs-alert-bg: var(--sg-color-surface-muted);
+    --bs-alert-border-color: var(--sg-color-border);
+    border-left-color: var(--sg-color-control-border);
+}
+
+/* 10. Brand components (<x-brand-logo>, <x-brand-mark>) */
+.sg-brand-logo {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+}
+
+.sg-brand-frame {
+    display: inline-flex;
+    padding: var(--sg-space-3);
+    border-radius: var(--sg-radius-xl);
+    background-color: #ffffff;
+    box-shadow: var(--sg-shadow-lg);
+}
+
+.sg-brand-mark {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+}
+
+.sg-brand-mark-tile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0.2rem;
+    border-radius: var(--sg-radius);
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.sg-brand-mark-tile--lg {
+    width: 4rem;
+    height: 4rem;
+    padding: 0.3rem;
+    border-radius: var(--sg-radius-lg);
+    box-shadow: var(--sg-shadow-sm);
+    border: 1px solid var(--sg-color-border);
+}
+
+/* 11. Navigation */
+.navbar.sg-navbar {
+    --bs-navbar-color: var(--sg-color-on-brand-muted);
+    --bs-navbar-hover-color: var(--sg-color-on-brand);
+    --bs-navbar-active-color: var(--sg-color-on-brand);
+    --bs-navbar-brand-color: var(--sg-color-on-brand);
+    --bs-navbar-brand-hover-color: var(--sg-color-on-brand);
+    --bs-navbar-toggler-border-color: rgba(255, 255, 255, 0.4);
+    --bs-navbar-padding-y: 0.65rem;
+    --sg-color-focus: var(--sg-color-focus-on-dark);
+    background: linear-gradient(100deg, var(--sg-color-navy) 0%, var(--sg-color-navy) 55%, var(--sg-color-shield) 100%);
+    border-bottom: 2px solid var(--sg-color-teal);
+    box-shadow: 0 2px 10px rgba(11, 37, 69, 0.18);
+}
+
+.sg-navbar .navbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin-right: var(--sg-space-4);
+}
+
+.sg-navbar__name {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+}
+
+.sg-navbar__name strong {
+    font-size: 1.15rem;
+    font-weight: 750;
+    letter-spacing: 0.01em;
+}
+
+.sg-navbar__name small {
+    color: var(--sg-color-on-brand-muted);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.sg-navbar .nav-link {
+    padding-inline: 0.8rem;
+    border-radius: var(--sg-radius-sm);
+    font-weight: 550;
+}
+
+.sg-navbar .nav-link:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Current page: white, semibold text plus a teal bar (not colour alone). */
+.sg-navbar .nav-link.active {
+    font-weight: 700;
+    box-shadow: inset 0 -3px 0 var(--sg-color-focus-on-dark);
+}
+
+.sg-navbar .dropdown-menu {
+    --bs-dropdown-bg: var(--sg-color-shield);
+    --bs-dropdown-border-color: rgba(255, 255, 255, 0.15);
+    --bs-dropdown-border-radius: var(--sg-radius);
+    --bs-dropdown-link-color: var(--sg-color-on-brand-muted);
+    --bs-dropdown-link-hover-color: var(--sg-color-on-brand);
+    --bs-dropdown-link-hover-bg: rgba(255, 255, 255, 0.08);
+    --bs-dropdown-link-active-color: var(--sg-color-on-brand);
+    --bs-dropdown-link-active-bg: var(--sg-color-teal-deep);
+    --bs-dropdown-padding-y: 0.4rem;
+    box-shadow: var(--sg-shadow-lg);
+}
+
+.sg-navbar .dropdown-item {
+    padding-block: 0.45rem;
+}
+
+.sg-navbar .dropdown-item.active {
+    font-weight: 700;
+}
+
+.sg-navbar__user {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sg-space-2);
+    color: var(--sg-color-on-brand);
+    font-weight: 550;
+}
+
+.sg-navbar__user .badge {
+    background-color: rgba(95, 211, 196, 0.16) !important;
+    color: #d7f5f0 !important;
+    border: 1px solid rgba(95, 211, 196, 0.45);
+}
+
+@media (max-width: 991.98px) {
+    /* Collapsed menu: the current-page bar moves to the left edge. */
+    .sg-navbar .nav-link.active {
+        box-shadow: inset 3px 0 0 var(--sg-color-focus-on-dark);
+        padding-left: var(--sg-space-3);
+    }
+
+    .sg-navbar .navbar-collapse {
+        padding-block: var(--sg-space-2) var(--sg-space-3);
+    }
+
+    .sg-navbar .dropdown-menu {
+        margin-bottom: var(--sg-space-2);
+        box-shadow: none;
+    }
+}
+
+/* 12. Lab warning banner (always paired with its text label) */
+.sg-lab-warning {
+    --bs-alert-color: var(--sg-color-warning-text);
+    --bs-alert-bg: var(--sg-color-warning-bg);
+    --bs-alert-border-color: var(--sg-color-warning-border);
+    padding-block: 0.75rem;
+    border-left: 0;
+    border-bottom: 1px solid var(--sg-color-warning-border) !important;
+    background-image: repeating-linear-gradient(135deg, rgba(245, 158, 11, 0.06) 0 12px, transparent 12px 24px);
+}
+
+.sg-lab-warning__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.sg-lab-warning__icon {
+    flex: none;
+    margin-top: 0.1rem;
+    color: var(--sg-color-warning-border);
+}
+
+/* 13. Page header component (<x-page-header>) */
+.sg-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--sg-space-3);
+    margin-bottom: var(--sg-space-4);
+    padding-bottom: var(--sg-space-4);
+    border-bottom: 1px solid var(--sg-color-border);
+}
+
+.sg-page-header__text::before {
+    content: "";
+    display: block;
+    width: 2.5rem;
+    height: 3px;
+    margin-bottom: 0.85rem;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--sg-color-teal), var(--sg-color-teal-deep));
+}
+
+.sg-page-header h1.h3 {
+    font-size: var(--sg-font-size-2xl);
+    font-weight: 700;
+}
+
+.sg-page-header__description,
+.sg-page-header__description p {
+    margin-bottom: 0;
+    color: var(--sg-color-text-muted);
+}
+
+.sg-page-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sg-space-2);
+}
+
+/* 14. Public home page */
+.sg-hero {
+    position: relative;
+    overflow: hidden;
+    margin-bottom: var(--sg-space-5);
+    padding: clamp(1.5rem, 4vw, 3rem);
+    border: 1px solid var(--sg-color-border);
+    border-radius: var(--sg-radius-xl);
+    background:
+        radial-gradient(36rem 18rem at 100% 0%, rgba(18, 165, 148, 0.12), transparent 70%),
+        linear-gradient(180deg, #ffffff 0%, #f8fbfd 100%);
+    box-shadow: var(--sg-shadow-md);
+}
+
+.sg-hero__title {
+    margin-bottom: var(--sg-space-3);
+    font-size: var(--sg-font-size-display);
+    font-weight: 750;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+}
+
+.sg-hero__title span {
+    color: var(--sg-color-teal-deep);
+}
+
+.sg-hero__logo {
+    width: min(100%, 15rem);
+}
+
+.sg-hero .sg-brand-frame {
+    border: 1px solid var(--sg-color-border);
+    box-shadow: var(--sg-shadow-md);
+}
+
+.sg-compare {
+    display: grid;
+    gap: var(--sg-space-3);
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.sg-compare__card {
+    border: 1px solid var(--sg-color-border);
+    border-radius: var(--sg-radius-lg);
+    background-color: var(--sg-color-surface);
+    box-shadow: var(--sg-shadow-sm);
+    overflow: hidden;
+}
+
+.sg-compare__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sg-space-2);
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid var(--sg-color-border);
+}
+
+.sg-compare__card--vulnerable .sg-compare__head {
+    background-color: var(--sg-color-warning-bg);
+    border-bottom-color: #f3d29a;
+}
+
+.sg-compare__card--secure .sg-compare__head {
+    background-color: var(--sg-color-mint);
+    border-bottom-color: #bfe6df;
+}
+
+.sg-compare__body {
+    padding: 1rem;
+}
+
+/* 15. Authentication (login) */
+.sg-auth {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    max-width: 66rem;
+    margin: var(--sg-space-2) auto var(--sg-space-4);
+    border: 1px solid var(--sg-color-border);
+    border-radius: var(--sg-radius-xl);
+    background-color: var(--sg-color-surface);
+    box-shadow: var(--sg-shadow-lg);
+    overflow: hidden;
+}
+
+.sg-auth__brand {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sg-space-3);
+    align-items: flex-start;
+    overflow: hidden;
+    padding: clamp(1.75rem, 4vw, 3rem);
+    color: var(--sg-color-on-brand);
+    background:
+        radial-gradient(28rem 20rem at 85% 10%, rgba(18, 165, 148, 0.28), transparent 65%),
+        linear-gradient(160deg, var(--sg-color-navy) 0%, var(--sg-color-shield) 100%);
+    isolation: isolate;
+}
+
+/* Restrained abstract pattern: a faint grid and data-row lines. */
+.sg-auth__brand::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
+}
+
+.sg-auth__brand::after {
+    content: "";
+    position: absolute;
+    right: -3rem;
+    bottom: -3rem;
+    z-index: -1;
+    width: 14rem;
+    height: 14rem;
+    border: 2px solid rgba(18, 165, 148, 0.35);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5rem rgba(18, 165, 148, 0.06), 0 0 0 3rem rgba(18, 165, 148, 0.04);
+}
+
+.sg-auth__logo {
+    width: clamp(8.5rem, 16vw, 11.5rem);
+}
+
+.sg-auth__name {
+    margin: var(--sg-space-2) 0 0;
+    color: #ffffff;
+    font-size: var(--sg-font-size-3xl);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+}
+
+.sg-auth__tagline {
+    margin: 0;
+    color: var(--sg-color-focus-on-dark);
+    font-size: var(--sg-font-size-lg);
+    font-style: italic;
+    font-weight: 550;
+    line-height: 1.45;
+}
+
+.sg-auth__description {
+    margin: 0;
+    color: var(--sg-color-on-brand-muted);
+    line-height: 1.65;
+}
+
+.sg-auth__features {
+    display: grid;
+    gap: 0.75rem;
+    margin: var(--sg-space-2) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sg-auth__features li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    color: #ffffff;
+    font-weight: 550;
+}
+
+.sg-auth__features .sg-icon {
+    margin-top: 0.1rem;
+    color: var(--sg-color-focus-on-dark);
+}
+
+.sg-auth__form {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(1.75rem, 4vw, 3.25rem);
+}
+
+.sg-auth__form h1 {
+    font-size: var(--sg-font-size-2xl);
+    font-weight: 750;
+}
+
+.sg-auth__note {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: var(--sg-space-4);
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--sg-color-border);
+    border-radius: var(--sg-radius);
+    background-color: var(--sg-color-surface-muted);
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-sm);
+}
+
+.sg-auth__note .sg-icon {
+    color: var(--sg-color-teal-deep);
+}
+
+@media (max-width: 767.98px) {
+    .sg-auth {
+        grid-template-columns: 1fr;
+    }
+
+    .sg-auth__brand {
+        align-items: flex-start;
+    }
+
+    .sg-auth__features,
+    .sg-auth__description {
+        display: none;
+    }
+}
+
+/* 16. Demonstration comparison (Vulnerable Mode and Secure Mode) */
+.sg-mode {
+    border-width: 1px;
+    border-top-width: 4px;
+}
+
+.sg-mode--vulnerable {
+    border-color: #f3d29a;
+    border-top-color: var(--sg-color-warning-border);
+}
+
+.sg-mode--secure {
+    border-color: #bfe6df;
+    border-top-color: var(--sg-color-teal);
+}
+
+.sg-mode--vulnerable > .card-header {
+    background-color: var(--sg-color-warning-bg);
+    border-bottom-color: #f3d29a;
+}
+
+.sg-mode--secure > .card-header {
+    background-color: var(--sg-color-mint);
+    border-bottom-color: #bfe6df;
+}
+
+.sg-mode-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--sg-radius-sm);
+    font-size: var(--sg-font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.sg-mode-tag--vulnerable {
+    background-color: var(--sg-color-warning-tag);
+    color: var(--sg-color-warning-text);
+}
+
+.sg-mode-tag--secure {
+    background-color: #ffffff;
+    color: var(--sg-color-teal-deep);
+    border: 1px solid #9fd8cf;
+}
+
+.sg-code {
+    margin-bottom: 0.35rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--sg-radius);
+    background-color: var(--sg-color-code-bg);
+    color: var(--sg-color-code-text);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.sg-code code {
+    color: inherit;
+}
+
+/* The user's characters inside the vulnerable SQL. */
+.sg-code .mark {
+    padding: 0.05em 0.15em;
+    border-radius: 3px;
+    background-color: var(--sg-color-code-input);
+    color: var(--sg-color-navy);
+    font-weight: 700;
+}
+
+.mark {
+    background-color: var(--sg-color-code-input);
+    color: var(--sg-color-navy);
+}
+
+.sg-sample {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+
+.sg-input-used {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px dashed var(--sg-color-control-border);
+    border-radius: var(--sg-radius);
+    background-color: var(--sg-color-surface);
+    font-size: var(--sg-font-size-sm);
+}
+
+.sg-outcome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sg-space-2);
+    margin-bottom: var(--sg-space-3);
+}
+
+.sg-analysis {
+    border-color: #c9d6e6;
+}
+
+.sg-analysis > .card-header {
+    background: linear-gradient(90deg, rgba(11, 37, 69, 0.05), rgba(11, 37, 69, 0.01));
+}
+
+/* 17. Detail lists */
+.sg-definition dt {
+    color: var(--sg-color-navy);
+    font-weight: 650;
+}
+
+.sg-definition dd {
+    color: var(--sg-color-text);
+}
+
+/* 18. Footer */
+.sg-footer {
+    border-top: 1px solid var(--sg-color-border);
+    background-color: var(--sg-color-surface);
+}
+
+.sg-footer__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.sg-footer__text {
+    flex: 1;
+    min-width: 0;
+    padding-top: 0.2rem;
+}
+
+.sg-footer .sg-brand-mark-tile {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0.1rem;
+    border: 1px solid var(--sg-color-border);
+    box-shadow: none;
+}
+
+/* 19. Error pages (<x-layouts.error>) */
+.sg-error {
+    max-width: 36rem;
+    margin: var(--sg-space-5) auto;
+    padding: clamp(1.5rem, 4vw, 2.5rem);
+    border: 1px solid var(--sg-color-border);
+    border-top: 4px solid var(--sg-color-teal);
+    border-radius: var(--sg-radius-xl);
+    background-color: var(--sg-color-surface);
+    box-shadow: var(--sg-shadow-md);
+    text-align: center;
+}
+
+.sg-error .sg-brand-mark-tile--lg {
+    margin-bottom: var(--sg-space-3);
+}
+
+.sg-error__code {
+    margin-bottom: var(--sg-space-2);
+    color: var(--sg-color-teal-deep);
+    font-size: var(--sg-font-size-sm);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.sg-error__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--sg-space-2);
+    margin-top: var(--sg-space-4);
+}
+
+/*
+ * 20. Motion: only short hover feedback on cards is added. Under
+ * prefers-reduced-motion it and every other transition are removed.
+ */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+}

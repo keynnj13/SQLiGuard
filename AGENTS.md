@@ -23,10 +23,11 @@ SQLiGuard is a fourth-year BSIT project: a web input security demonstrator compa
 - Never grant `sqliguard_lab` write, TRUNCATE, TEMP or DDL privileges, any access to schema `public`, or default privileges. Never weaken permissions to make a demonstration work. Any permission change needs an explanation and the user's approval first.
 - Demonstration tables are created by migrations on `pgsql` as `Schema::create('lab.<table>', ...)`, contain only fictitious data, and receive an explicit `DB::statement('GRANT SELECT ON lab.<table> TO sqliguard_lab')` in the same migration.
 - Superuser-only database setup lives in `database/provisioning/lab-hardening.sql`. It is not a migration, because `sqliguard_app` intentionally lacks those rights.
-- Lab migrations return early on non-PostgreSQL drivers (the SQLite test database has no `lab` schema). Fake lab data comes from the repeatable `LabDemoSeeder` only.
+- Lab migrations return early on non-PostgreSQL drivers (the SQLite test database has no `lab` schema). Fake lab data is defined and written only by `App\Demonstrations\LabDemoDataResetter`, used by the repeatable `LabDemoSeeder` and the administrator reset in Lab Controls.
+- Lab data resets write only the five allowlisted `lab.demo_*` tables, through `pgsql` (never `lab`), in one transaction, with plain DELETE (child first) and INSERT (parent first). Never use TRUNCATE, CASCADE, DDL, grants or sequence resets for them. Failures surface only as fixed messages. Tests must never reset or write to `sqliguardDB`: use a mocked resetter or an isolated test connection.
 - Never give `sqliguard_lab` access to `lab.demo_account_credentials`. The only function it may execute is `lab.demo_password_matches()`. Any new function needs approval, `SECURITY DEFINER` with a pinned `search_path`, and `REVOKE ALL … FROM PUBLIC`.
 - `lab.demo_password_matches()` is a known Boolean password-guessing oracle through Vulnerable Mode (`docs/architecture.md` section 4.4).
-  - Only `demo.analyst` / `Analyst-Lab-2026` is a known fake password. All other fake accounts get random passwords from `LabDemoSeeder::randomPassword()` on every seed.
+  - Only `demo.analyst` / `Analyst-Lab-2026` is a known fake password. All other fake accounts get random passwords from `LabDemoDataResetter::randomPassword()` on every seed or reset.
   - Never hardcode, print, log or assert-display those passwords, and never reintroduce guessable fake passwords.
 - Unsalted SHA-256 is only for fake lab credentials. Application accounts always use Laravel's `hashed` cast (bcrypt). Never use SHA-256 or any fast hash for real passwords.
 - Never edit existing migrations, and never drop or recreate the database or its tables. Add new migrations instead.
@@ -34,7 +35,7 @@ SQLiGuard is a fourth-year BSIT project: a web input security demonstrator compa
 
 ## Security Rules
 
-- Vulnerable Mode availability comes only from `App\Demonstrations\VulnerableMode::isAvailable()`, which is `local` only. A future administrator toggle may only make it stricter. Check it server-side, never only in views. Whenever it is available, show the visible warning (`<x-lab-warning />`).
+- Vulnerable Mode availability comes only from `App\Demonstrations\VulnerableMode::isAvailable()`: `APP_ENV=local` AND the administrator setting `lab_control_settings.vulnerable_mode_enabled = true` (Lab Controls). The environment is checked first and the setting is never read outside `local`; the setting can only make the rule stricter and must never override the local-environment restriction. A missing or unreadable setting fails closed (Vulnerable Mode refused, fixed warning without details). Availability is resolved once per request (`VulnerableModeAvailability`), so the runner and executor always agree; do not cache it beyond the request. Secure Mode never consults the setting. Check it server-side, never only in views. Whenever it is available, show the visible warning (`<x-lab-warning />`).
 - String-built SQL may only be executed by `App\Demonstrations\VulnerableQueryExecutor`:
   - fresh unregistered `lab` connection
   - read-only transaction, always rolled back

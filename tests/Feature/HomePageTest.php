@@ -2,11 +2,16 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class HomePageTest extends TestCase
 {
+    // Vulnerable Mode availability (the lab warning) reads the Lab Controls
+    // setting from the in-memory SQLite application database.
+    use LazilyRefreshDatabase;
+
     private const string LAB_WARNING = 'Lab environment warning';
 
     protected function setUp(): void

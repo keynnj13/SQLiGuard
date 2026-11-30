@@ -7,19 +7,19 @@
     Every value is escaped with {{ }}; nothing here comes from the submitted input.
 --}}
 @php
-    $categoryBadge = match ($classification->category) {
-        App\Enums\PayloadCategory::Normal => 'text-bg-secondary',
-        App\Enums\PayloadCategory::Unknown => 'text-bg-warning',
-        default => 'text-bg-danger',
+    $categoryTone = match ($classification->category) {
+        App\Enums\PayloadCategory::Normal => 'neutral',
+        App\Enums\PayloadCategory::Unknown => 'warning',
+        default => 'danger',
     };
 @endphp
-<section class="card mb-3 border-info-subtle" aria-labelledby="classification-heading">
-    <div class="card-header bg-info-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+<section class="card mb-3 sg-analysis" aria-labelledby="classification-heading">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <h2 id="classification-heading" class="h6 mb-0">Payload classification</h2>
             <span class="small text-body-secondary">Rule-based label for the input, shown separately from what the queries actually did</span>
         </div>
-        <span class="badge {{ $categoryBadge }} fs-6" data-classification="{{ $classification->category->value }}">{{ $classification->category->label() }}</span>
+        <x-status-badge :tone="$categoryTone" class="fs-6" data-classification="{{ $classification->category->value }}">{{ $classification->category->label() }}</x-status-badge>
     </div>
     <div class="card-body small">
         <p class="text-body-secondary mb-2">

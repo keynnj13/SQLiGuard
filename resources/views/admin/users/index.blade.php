@@ -1,16 +1,17 @@
 <x-layouts.app title="Accounts">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h1 class="h3 mb-0">Accounts</h1>
-        @can('create', App\Models\User::class)
-            <a href="{{ route('admin.users.create') }}" class="btn btn-primary">Create account</a>
-        @endcan
-    </div>
+    <x-page-header title="Accounts">
+        <x-slot:actions>
+            @can('create', App\Models\User::class)
+                <a href="{{ route('admin.users.create') }}" class="btn btn-primary">Create account</a>
+            @endcan
+        </x-slot:actions>
+    </x-page-header>
 
     @error('account')
         <div class="alert alert-danger" role="alert">{{ $message }}</div>
     @enderror
 
-    <div class="card">
+    <div class="card sg-card-accent">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
@@ -39,9 +40,9 @@
                             </td>
                             <td>
                                 @if ($user->is_active)
-                                    <span class="badge text-bg-success">Active</span>
+                                    <x-status-badge tone="success">Active</x-status-badge>
                                 @else
-                                    <span class="badge text-bg-danger">Inactive</span>
+                                    <x-status-badge tone="danger">Inactive</x-status-badge>
                                 @endif
                             </td>
                             <td class="text-end text-nowrap">

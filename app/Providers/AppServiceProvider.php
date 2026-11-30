@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Demonstrations\VulnerableModeAvailability;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -16,7 +17,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Resolved once per request; see VulnerableModeAvailability.
+        $this->app->scoped(VulnerableModeAvailability::class);
     }
 
     /**
@@ -40,6 +42,14 @@ class AppServiceProvider extends ServiceProvider
         // Every demonstration run opens a fresh lab database connection.
         // Limit runs per user so one account cannot exhaust connections.
         RateLimiter::for('demonstrations', fn (Request $request): Limit => Limit::perMinute(30)
+            ->by((string) $request->user()?->getAuthIdentifier()));
+
+        // Administrator lab-control changes (Vulnerable Mode setting).
+        RateLimiter::for('lab-controls', fn (Request $request): Limit => Limit::perMinute(10)
+            ->by((string) $request->user()?->getAuthIdentifier()));
+
+        // Administrator lab data resets: three attempts per minute per administrator.
+        RateLimiter::for('lab-data-reset', fn (Request $request): Limit => Limit::perMinute(3)
             ->by((string) $request->user()?->getAuthIdentifier()));
     }
 }

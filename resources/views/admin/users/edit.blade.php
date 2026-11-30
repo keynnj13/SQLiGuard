@@ -1,16 +1,17 @@
 <x-layouts.app title="Edit account">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <h1 class="h3 mb-0">Edit account</h1>
-                @if ($user->is_active)
-                    <span class="badge text-bg-success">Active</span>
-                @else
-                    <span class="badge text-bg-danger">Inactive</span>
-                @endif
-            </div>
+            <x-page-header title="Edit account">
+                <x-slot:actions>
+                    @if ($user->is_active)
+                        <x-status-badge tone="success">Active</x-status-badge>
+                    @else
+                        <x-status-badge tone="danger">Inactive</x-status-badge>
+                    @endif
+                </x-slot:actions>
+            </x-page-header>
 
-            <div class="card">
+            <div class="card sg-card-accent">
                 <div class="card-body p-4">
                     <form method="POST" action="{{ route('admin.users.update', $user) }}" novalidate>
                         @csrf

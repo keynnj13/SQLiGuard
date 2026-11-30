@@ -12,7 +12,8 @@ use PDOException;
  * Runs one demonstration in both modes with exactly the same input.
  *
  * Vulnerable Mode runs first, on its own throw-away connection
- * (VulnerableQueryExecutor), and only in the local environment. Secure Mode
+ * (VulnerableQueryExecutor), and only when VulnerableMode allows it (local
+ * environment and not disabled by an administrator). Secure Mode
  * runs on the managed `lab` connection with bound parameters, and does not
  * depend on Vulnerable Mode being available. Neither mode ever uses the
  * application (`pgsql`) connection.
@@ -47,14 +48,17 @@ final class DemonstrationRunner
     {
         $query = $demonstration->vulnerableQuery($input);
 
-        if (! VulnerableMode::isAvailable()) {
+        // Resolved once per request, so the executor's own check below agrees.
+        $availability = VulnerableMode::state();
+
+        if (! $availability->isAvailable()) {
             return new ModeResult(
                 mode: ModeResult::VULNERABLE,
                 status: ModeResult::REFUSED,
                 sql: $query->sql(),
                 segments: $query->segments,
                 summary: 'Not executed.',
-                message: 'Vulnerable Mode is only available when SQLiGuard runs in the local lab environment, so the server refused to execute it.',
+                message: $availability->refusalMessage(),
             );
         }
 

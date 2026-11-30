@@ -11,6 +11,7 @@ use App\Demonstrations\ModeResult;
 use App\Enums\DemonstrationErrorCategory;
 use App\Enums\DemonstrationType;
 use App\Models\ComparisonRecord;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -31,6 +32,11 @@ use Tests\TestCase;
 #[Group('lab-database')]
 class ComparisonRecordsSchemaTest extends TestCase
 {
+    // The real-comparison tests check Vulnerable Mode availability, which
+    // reads the Lab Controls setting from the in-memory SQLite application
+    // database. PostgreSQL is still only read, through `lab`.
+    use LazilyRefreshDatabase;
+
     private const array CHECK_NAMES = [
         'comparison_records_classification_category_check',
         'comparison_records_classification_rules_check',

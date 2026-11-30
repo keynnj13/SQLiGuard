@@ -5,6 +5,7 @@ namespace Tests\Feature\Demonstrations;
 use App\Demonstrations\UnionDemonstration;
 use App\Demonstrations\VulnerableQuery;
 use App\Demonstrations\VulnerableQueryExecutor;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PDOException;
 use PHPUnit\Framework\Attributes\Group;
@@ -18,6 +19,10 @@ use Tests\TestCase;
 #[Group('lab-database')]
 class VulnerableQueryExecutorTest extends TestCase
 {
+    // Vulnerable Mode availability reads the Lab Controls setting from the
+    // in-memory SQLite application database (migrated: enabled).
+    use LazilyRefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();

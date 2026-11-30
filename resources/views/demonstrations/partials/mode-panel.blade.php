@@ -4,30 +4,34 @@
 --}}
 @php
     $isVulnerable = $result->isVulnerable();
-    $tone = $isVulnerable ? 'danger' : 'success';
-    $statusBadge = match ($result->status) {
-        App\Demonstrations\ModeResult::EXECUTED => ['text-bg-success', 'Executed'],
-        App\Demonstrations\ModeResult::FAILED => ['text-bg-warning', 'Database error'],
-        default => ['text-bg-secondary', 'Not executed'],
+    [$statusTone, $statusLabel] = match ($result->status) {
+        App\Demonstrations\ModeResult::EXECUTED => ['success', 'Executed'],
+        App\Demonstrations\ModeResult::FAILED => ['danger', 'Database error'],
+        default => ['neutral', 'Not executed'],
     };
 @endphp
-<section class="card h-100 border-{{ $tone }}" aria-labelledby="{{ $result->mode }}-heading">
-    <div class="card-header bg-{{ $tone }}-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+<section class="card h-100 sg-mode {{ $isVulnerable ? 'sg-mode--vulnerable' : 'sg-mode--secure' }}" aria-labelledby="{{ $result->mode }}-heading">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div>
-            <h2 id="{{ $result->mode }}-heading" class="h5 mb-0 text-{{ $tone }}-emphasis">{{ $isVulnerable ? 'Vulnerable Mode' : 'Secure Mode' }}</h2>
-            <span class="small text-body-secondary">{{ $isVulnerable ? 'Input concatenated into the SQL text' : 'Parameterized query with bound values' }}</span>
+            <h2 id="{{ $result->mode }}-heading" class="h5 mb-1">{{ $isVulnerable ? 'Vulnerable Mode' : 'Secure Mode' }}</h2>
+            @if ($isVulnerable)
+                <span class="sg-mode-tag sg-mode-tag--vulnerable"><x-icon name="alert" /> Intentionally unsafe</span>
+            @else
+                <span class="sg-mode-tag sg-mode-tag--secure"><x-icon name="shield" /> Parameterized</span>
+            @endif
+            <span class="d-block small text-body-secondary mt-1">{{ $isVulnerable ? 'Input concatenated into the SQL text' : 'Parameterized query with bound values' }}</span>
         </div>
-        <span class="badge {{ $statusBadge[0] }}">{{ $statusBadge[1] }}</span>
+        <x-status-badge :tone="$statusTone">{{ $statusLabel }}</x-status-badge>
     </div>
     <div class="card-body">
         <h3 class="h6">{{ $isVulnerable ? 'Generated SQL' : 'SQL statement' }}</h3>
         @if ($isVulnerable)
-            <pre class="bg-body-tertiary border rounded p-2 small mb-1 text-wrap"><code>@foreach ($result->segments as $segment)<span @class(['mark px-0' => $segment['input']])>{{ $segment['text'] }}</span>@endforeach</code></pre>
+            <pre class="sg-code"><code>@foreach ($result->segments as $segment)<span @class(['mark px-0' => $segment['input']])>{{ $segment['text'] }}</span>@endforeach</code></pre>
             <p class="small text-body-secondary mb-2">The <span class="mark px-1">highlighted</span> text is your input, inserted directly into the SQL code.</p>
             @if ($result->executedSql)
                 <details class="small mb-2">
                     <summary>Executed statement (safety wrapper)</summary>
-                    <pre class="bg-body-tertiary border rounded p-2 mt-2 mb-1 text-wrap"><code>{{ $result->executedSql }}</code></pre>
+                    <pre class="sg-code mt-2"><code>{{ $result->executedSql }}</code></pre>
                     <p class="text-body-secondary mb-0">
                         SQLiGuard runs the generated SQL inside this fixed wrapper on a fresh, read-only, single-statement
                         connection. It enforces the expected columns, returns at most {{ App\Demonstrations\VulnerableQueryExecutor::ROW_LIMIT }} rows
@@ -36,7 +40,7 @@
                 </details>
             @endif
         @else
-            <pre class="bg-body-tertiary border rounded p-2 small mb-1 text-wrap"><code>{{ $result->sql }}</code></pre>
+            <pre class="sg-code"><code>{{ $result->sql }}</code></pre>
             <p class="small text-body-secondary mb-2">Each <code>?</code> is a placeholder. The query structure is fixed before any value is supplied.</p>
         @endif
 

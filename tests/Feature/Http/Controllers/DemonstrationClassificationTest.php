@@ -84,7 +84,8 @@ class DemonstrationClassificationTest extends TestCase
      */
     private function classificationPanel(string $html): string
     {
-        preg_match('~<section class="card mb-3 border-info-subtle".*?</section>~s', $html, $match);
+        // Located by its heading reference, not by styling classes (P6-1 restyled the panel).
+        preg_match('~<section class="[^"]*" aria-labelledby="classification-heading">.*?</section>~s', $html, $match);
 
         return $match[0] ?? '';
     }

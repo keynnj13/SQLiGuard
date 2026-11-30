@@ -1,22 +1,30 @@
 <x-layouts.app title="Demonstrations">
-    <h1 class="h3 mb-1">SQL injection demonstrations</h1>
-    <p class="text-body-secondary mb-4">
-        Each demonstration runs the same input through a deliberately vulnerable query and a parameterized query,
-        side by side, against fictitious lab data.
-    </p>
+    <x-page-header title="SQL injection demonstrations"
+                   description="Each demonstration runs the same input through a deliberately vulnerable query and a parameterized query, side by side, against fictitious lab data." />
 
     @unless ($vulnerableModeAvailable)
         <div class="alert alert-info" role="status">
-            Vulnerable Mode is disabled because SQLiGuard is not running in the local lab environment. Only Secure Mode will run.
+            {{ $vulnerableModeNotice }}
         </div>
     @endunless
 
+    <div class="d-flex flex-wrap gap-3 mb-4 small" aria-label="Modes compared in every demonstration">
+        <span class="sg-mode-tag sg-mode-tag--vulnerable"><x-icon name="alert" /> Vulnerable Mode: input concatenated into the SQL text</span>
+        <span class="sg-mode-tag sg-mode-tag--secure"><x-icon name="shield" /> Secure Mode: parameterized query with bound values</span>
+    </div>
+
+    @php
+        $icons = ['tautology' => 'lock', 'union' => 'search', 'comment' => 'file'];
+    @endphp
     <div class="row g-4">
         @foreach ($types as $type)
-            @php($definition = $type->demonstration())
+            @php
+                $definition = $type->demonstration();
+            @endphp
             <div class="col-md-4">
-                <div class="card h-100">
+                <div class="card h-100 sg-card-hover sg-card-accent">
                     <div class="card-body d-flex flex-column">
+                        <span class="sg-feature-icon"><x-icon :name="$icons[$type->value] ?? 'code'" /></span>
                         <h2 class="h5 card-title">{{ $definition->title() }}</h2>
                         <p class="card-text small text-body-secondary">{{ $definition->scenario() }}</p>
                         <p class="card-text small">{{ $definition->whatItTests() }}</p>

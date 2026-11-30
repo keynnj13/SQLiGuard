@@ -2,8 +2,9 @@
     GET filter form. Expects $action (list URL), $filters (validated filters)
     and $showUserFilter (administrator list only).
 --}}
-<form method="GET" action="{{ $action }}" class="card mb-3" role="search" aria-label="Filter comparison history">
+<form method="GET" action="{{ $action }}" class="card mb-3 sg-card-accent" role="search" aria-label="Filter comparison history">
     <div class="card-body">
+        <p class="sg-eyebrow mb-3">Filter comparisons</p>
         <div class="row g-2 align-items-end">
             @if ($showUserFilter)
                 <div class="col-sm-6 col-lg-4">

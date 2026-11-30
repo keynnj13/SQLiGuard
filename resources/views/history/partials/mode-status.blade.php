@@ -1,9 +1,9 @@
 {{-- Mode status badge ($status: executed, failed or refused). The text, not the colour, carries the meaning. --}}
 @php
-    [$statusLabel, $statusClass] = match ($status) {
-        App\Demonstrations\ModeResult::EXECUTED => ['Executed', 'text-bg-success'],
-        App\Demonstrations\ModeResult::FAILED => ['Failed', 'text-bg-danger'],
-        default => ['Not run (refused)', 'text-bg-secondary'],
+    [$statusLabel, $statusTone] = match ($status) {
+        App\Demonstrations\ModeResult::EXECUTED => ['Executed', 'success'],
+        App\Demonstrations\ModeResult::FAILED => ['Failed', 'danger'],
+        default => ['Not run (refused)', 'neutral'],
     };
 @endphp
-<span class="badge {{ $statusClass }}">{{ $statusLabel }}</span>
+<x-status-badge :tone="$statusTone">{{ $statusLabel }}</x-status-badge>

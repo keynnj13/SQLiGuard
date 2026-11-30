@@ -2,7 +2,7 @@
 
 **SQLiGuard: A Web Input Security Demonstrator Comparing Vulnerable and Parameterized Queries Against SQL Injection in a Controlled Lab Environment**
 
-This document records the approved architecture, database boundaries and feature scope. Update it when an approved decision changes. Status: Phase 4 (input validation, payload classification and demonstration history), 2026-11-24.
+This document records the approved architecture, database boundaries and feature scope. Update it when an approved decision changes. Status: Phase 5 in progress (P5-A administrator Vulnerable Mode control and P5-B administrator lab data reset complete; P5-C dashboard not started). Phase 6 UI work: P6-0 UI foundation complete, P6-1 official branding complete pending final review. 2026-11-30.
 
 ## 1. Technology Stack
 
@@ -27,12 +27,12 @@ The project follows the default Laravel 13 layout. New code goes in the conventi
 | Location | Purpose |
 | --- | --- |
 | `app/Console/Commands` | Artisan commands (`sqliguard:create-admin`) |
-| `app/Enums` | `Role` (the single source of role identifiers), `DemonstrationType`, `PayloadCategory`, `DemonstrationErrorCategory` |
-| `app/Http/Controllers` | Thin controllers (`Auth/LoginController`, `DashboardController`, `DemonstrationController`, `HistoryController`, `Admin/UserController`, `Admin/HistoryController`) |
+| `app/Enums` | `Role` (the single source of role identifiers), `DemonstrationType`, `PayloadCategory`, `DemonstrationErrorCategory`, `VulnerableModeState` |
+| `app/Http/Controllers` | Thin controllers (`Auth/LoginController`, `DashboardController`, `DemonstrationController`, `HistoryController`, `Admin/UserController`, `Admin/HistoryController`, `Admin/LabControlsController`, `Admin/LabDataResetController`) |
 | `app/Http/Middleware` | `EnsureUserHasRole` (`role:` alias) and `EnsureAccountIsActive` |
-| `app/Http/Requests` | Form Requests for every application input (`RunDemonstrationRequest`, `ComparisonHistoryRequest`, login and account requests) |
-| `app/Policies` | Authorization: `UserPolicy` (accounts) and `ComparisonRecordPolicy` (history) |
-| `app/Models` | Application models on the `pgsql` connection (`User`, `ComparisonRecord`) |
+| `app/Http/Requests` | Form Requests for every application input (`RunDemonstrationRequest`, `ComparisonHistoryRequest`, `Admin/ResetLabDataRequest`, login and account requests) |
+| `app/Policies` | Authorization: `UserPolicy` (accounts), `ComparisonRecordPolicy` (history) and `LabControlSettingPolicy` (Lab Controls) |
+| `app/Models` | Application models on the `pgsql` connection (`User`, `ComparisonRecord`, `LabControlSetting`) |
 | `database/migrations` | All schema changes, run on `pgsql`. Existing migrations are never edited |
 | `database/provisioning/lab-hardening.sql` | Superuser-only database setup (section 4.3) |
 | `database/seeders` | Fictitious demonstration data. Never user accounts, which would have known passwords |
@@ -41,12 +41,13 @@ The project follows the default Laravel 13 layout. New code goes in the conventi
 | `resources/views/auth`, `admin`, `student`, `errors` | Login, role landing pages, account management, 403 page |
 | `tests/Feature` | Feature tests, mirroring the path of the class under test |
 | `docs/` | Project documentation |
-| `app/Demonstrations` | Demonstration engine (section 9): the three demonstration definitions, `DemonstrationRunner`, `VulnerableQueryExecutor` (the only class that executes string-built SQL), `Comparison`, `ModeResult` and `ComparisonRecorder` (section 10) |
+| `app/Demonstrations` | Demonstration engine (section 9): the three demonstration definitions, `DemonstrationRunner`, `VulnerableQueryExecutor` (the only class that executes string-built SQL), `Comparison`, `ModeResult`, `ComparisonRecorder` (section 10), `VulnerableMode` with its per-request resolver `VulnerableModeAvailability` (section 11), and `LabDemoDataResetter`, the single definition of the fictitious lab data and the only code that writes it (section 11.7) |
 | `app/Demonstrations/Classification` | `PayloadClassifier` and its read-only result `Classification` (section 9.5) |
 | `app/Enums/DemonstrationType.php` | The three demonstration identifiers used in URLs |
-| `database/seeders/LabDemoSeeder.php` | Repeatable fictitious data for the `lab` tables |
+| `database/seeders/LabDemoSeeder.php` | Repeatable fictitious data for the `lab` tables; delegates to `LabDemoDataResetter` |
 | `resources/views/demonstrations` | Shared demonstration list and side-by-side comparison page, including the classification panel |
 | `resources/views/history`, `resources/views/admin/history` | Comparison history lists and detail page (section 10) |
+| `resources/views/admin/lab-controls` | Administrator Lab Controls page (section 11) |
 
 ## 3. Database Architecture
 
@@ -74,7 +75,7 @@ One PostgreSQL database (`sqliguardDB`, owned by `postgres`) holds two schemas a
 
 - Account: `sqliguard_app`
 - Configured by `DB_*` in `.env` and `config/database.php` → `connections.pgsql` (`search_path` = `public`)
-- Used for: user accounts, authentication, sessions, cache, queue, comparison history (`public.comparison_records`, section 10), and running every migration, including creating demonstration tables in the `lab` schema. There are no activity-log, settings or dashboard tables.
+- Used for: user accounts, authentication, sessions, cache, queue, comparison history (`public.comparison_records`, section 10), the administrator Lab Controls setting (`public.lab_control_settings`, section 11), and running every migration, including creating demonstration tables in the `lab` schema. There are no activity-log or dashboard tables, and `lab_control_settings` is the only settings table.
 
 ### 3.2 `lab`: demonstration connection
 
@@ -105,7 +106,7 @@ Neither one stops disclosure from tables the lab account *can* read. Bypassing a
 | CONNECT on `sqliguardDB` | Yes | Yes |
 | TEMPORARY on `sqliguardDB` | No (not needed by Laravel) | **No** |
 | Schema `public`: USAGE / CREATE | Yes / Yes | **No / No** |
-| Application tables in `public` (`users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `migrations`, `comparison_records`) | Owner | **None** (no table or column privilege) |
+| Application tables in `public` (`users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `migrations`, `comparison_records`, `lab_control_settings`) | Owner | **None** (no table or column privilege) |
 | Sequences in `public` (including `comparison_records_id_seq`) | Owner | **None** (no USAGE, SELECT or UPDATE) |
 | Schema `lab` | Owner (USAGE + CREATE) | USAGE only, **no CREATE** |
 | `lab.demo_accounts`, `lab.demo_products`, `lab.demo_internal_projects`, `lab.demo_documents` | Owner | **SELECT only** (explicit per-table grant) |
@@ -122,7 +123,7 @@ Neither one stops disclosure from tables the lab account *can* read. Bypassing a
 - Because `sqliguard_app` owns the `lab` schema and every table it creates, the same migration can grant access.
 - **There are no default privileges.** A new table in `lab` is invisible to `sqliguard_lab` until a migration grants it explicitly, and only `SELECT` is ever granted.
 - Do not create functions, views or sequences in `lab` for the lab account to use unless that is separately approved. PostgreSQL grants EXECUTE on new functions to PUBLIC by default. The one approved exception is `lab.demo_password_matches()` (below).
-- Re-seeding the demonstration data (`php artisan db:seed --class=LabDemoSeeder`) runs through `pgsql`, never through `lab`. There is no reset control in the application itself.
+- Writing the demonstration data, whether by re-seeding (`php artisan db:seed --class=LabDemoSeeder`) or by the administrator reset in Lab Controls (section 11.7), runs through `pgsql`, never through `lab`. Both use `App\Demonstrations\LabDemoDataResetter`, which refuses the `lab` connection.
 - Demo migrations do nothing on non-PostgreSQL drivers. The in-memory SQLite test database has no `lab` schema, and demonstrations always query the real `lab` connection.
 
 Implemented in `2026_11_05_143215_create_lab_demo_tables`:
@@ -148,7 +149,7 @@ So the digests live in a table the lab account cannot read. The login query call
 
 This is the narrowest privilege that lets the tautology bypass work without ever exposing a fake password or digest. It does, however, create a Boolean password-guessing oracle (section 4.4).
 
-Seed the fake data with `php artisan db:seed --class=LabDemoSeeder`, or `php artisan db:seed`, which calls it. The seeder:
+Seed the fake data with `php artisan db:seed --class=LabDemoSeeder`, or `php artisan db:seed`, which calls it. An administrator can do the same from Lab Controls (section 11.7). Both run `App\Demonstrations\LabDemoDataResetter`, the single definition of the sample rows, which:
 
 - replaces the contents of the five `lab` tables in one transaction on `pgsql`, so it can be re-run safely
 - keeps the same account IDs and records, with no duplicates
@@ -156,7 +157,7 @@ Seed the fake data with `php artisan db:seed --class=LabDemoSeeder`, or `php art
 
 **Fake credentials.** Only `demo.analyst` has a known password, `Analyst-Lab-2026`, because it is published as a sample input.
 
-Every other fake account (`demo.admin`, `demo.student`, `demo.guest`) gets a **new cryptographically random 20-character password on every seeder run**: `Str::password(20)`, which picks characters with `random_int()`. Each password is hashed immediately and then discarded. It is never stored, printed, logged or shown in test output, so nobody knows it. The intended way to "log in" as those accounts is the injection itself.
+Every other fake account (`demo.admin`, `demo.student`, `demo.guest`) gets a **new cryptographically random 20-character password on every seed or reset**: `Str::password(20)`, which picks characters with `random_int()`. Each password is hashed immediately and then discarded. It is never stored, printed, logged or shown in test output, so nobody knows it. The intended way to "log in" as those accounts is the injection itself.
 
 Only the SHA-256 digests are stored, in `lab.demo_account_credentials`.
 
@@ -256,18 +257,18 @@ Implemented capabilities:
 | Manage application accounts: create, edit, set a new password, activate, deactivate (no delete) | ✓ | |
 | View personal comparison history (`/history`, own records only) | ✓ | ✓ |
 | View all users' comparison history (`/admin/history`) | ✓ | |
+| Enable or disable Vulnerable Mode in Lab Controls (`/admin/lab-controls`). It can never enable it outside the `local` environment (section 11) | ✓ | |
+| Reset the fictitious lab demonstration data in Lab Controls, with a typed confirmation (section 11.7) | ✓ | |
 
 Planned or out of scope (**not implemented**):
 
 | Capability | Status |
 | --- | --- |
-| Administrator switch to disable Vulnerable Mode | Planned. Vulnerable Mode is currently available whenever the environment is `local` (section 6) |
-| Resetting demonstration data from the application | Not implemented. The data is re-seeded with `php artisan db:seed --class=LabDemoSeeder` (section 4.2) |
 | Dashboard summaries (Chart.js) | Planned. Chart.js is installed but unused |
 | Exporting, deleting, purging or retention management of comparison history | Not implemented (section 10) |
 
 - The main demonstration interface always runs the **same input** through both modes and shows the results **side by side**. A single mode toggle must not replace this comparison.
-- A future administrator Vulnerable Mode switch may only turn the vulnerable side off. It can never make Vulnerable Mode available outside the `local` environment.
+- The administrator Vulnerable Mode setting can only turn the vulnerable side off. It can never make Vulnerable Mode available outside the `local` environment, and Secure Mode never depends on it (section 11).
 - Demonstrations (`/demonstrations`) and personal history (`/history`) are shared by both roles through `role:administrator,student`. The role landing pages stay separate.
 - Administrative operations are protected by authorization checks (policies or gates), not by hiding links.
 - Anything not in the implemented table is out of scope unless approved.
@@ -323,6 +324,7 @@ Sessions, cache (including the login rate limiter) and queue use the `database` 
 | `auth` | Logged in, otherwise redirect to `/login` | All routes except `/`, `/login`, `/up` |
 | `role:administrator` / `role:student` / `role:administrator,student` | The user's role, otherwise 403 | Route groups `admin.*` and `student.*`; `demonstrations.*` and `history.*` for both roles (`EnsureUserHasRole`) |
 | `UserPolicy` | `viewAny`, `create`, `update` allowed only for administrators | Every `Admin\UserController` action, through `Gate::authorize()` or the Form Request's `authorize()` |
+| `LabControlSettingPolicy` | `view`, `update` and `resetLabData` allowed only for administrators | Every `Admin\LabControlsController` action and `Admin\LabDataResetController`, through `Gate::authorize()` or the Form Request's `authorize()` (sections 11.5 and 11.7) |
 | `ComparisonRecordPolicy` | `viewAny` both roles; `viewAll` administrators; `view` administrators or the record's owner, otherwise **404** (`Response::denyAsNotFound()`); `update` and `delete` always denied | `HistoryController` and `Admin\HistoryController`, through `Gate::authorize()` (section 10.5) |
 | Controller integrity checks | No self role change, no self deactivation, at least one active administrator | Inside a database transaction (section 5.4) |
 
@@ -370,8 +372,8 @@ No default or seeded administrator exists, and `DatabaseSeeder` creates no accou
 
 | Rule | How it is applied |
 | --- | --- |
-| Vulnerable Mode restricted to local development | `App\Demonstrations\VulnerableMode::isAvailable()` (`local` only), enforced server-side in both `DemonstrationRunner` and `VulnerableQueryExecutor`. An administrator switch (an additional, stricter condition) is planned but not implemented |
-| Visible warning when Vulnerable Mode is available | `<x-lab-warning />` in the base layout uses the same `VulnerableMode::isAvailable()` check |
+| Vulnerable Mode restricted to local development | `App\Demonstrations\VulnerableMode::isAvailable()`: `APP_ENV=local` **and** the administrator setting `vulnerable_mode_enabled = true`. The environment is checked first; the setting is never read outside `local` and can only make the rule stricter. A missing or unreadable setting refuses (fails closed). Enforced server-side in both `DemonstrationRunner` and `VulnerableQueryExecutor`, with one resolution per request (section 11) |
+| Visible warning when Vulnerable Mode is available | `<x-lab-warning />` in the base layout uses the same `VulnerableMode::isAvailable()` check, so it disappears when an administrator disables Vulnerable Mode |
 | No real credentials or user information in demos | Demo tables contain only fictitious data. The lab account cannot reach the `public` schema |
 | Fake demonstration datasets | Seeded through `pgsql` into the `lab` schema |
 | Laravel authentication, hashed passwords | Built-in session guard. `hashed` cast on `User::password`. Password hashes are hidden and never rendered (section 5) |
@@ -460,6 +462,9 @@ No default or seeded administrator exists, and `DatabaseSeeder` creates no accou
 | 2: Authentication and role management | Complete | Session login/logout with rate limiting, `Role` enum and `role`/`is_active` columns, role middleware and `UserPolicy`, administrator account management, `sqliguard:create-admin`, role landing pages |
 | 3: SQL injection demonstration engine | Complete | Tautology, UNION and comment demonstrations, side-by-side comparison, `lab` demo tables, seeder and narrow grants, isolated vulnerable executor, local-only enforcement |
 | 4: Validation, classification and history | Complete (pending final review) | Hardened demonstration input validation, rule-based payload classifier and classification panel, error categories and per-mode durations, metadata-only comparison history (table, model, recorder), personal and administrator history pages, read-only verify mode for `lab-hardening.sql`. No dashboard |
+| 5: Remaining core functionality | In progress | P5-A administrator Vulnerable Mode control accepted: `lab_control_settings`, per-request availability (`local` AND enabled, fail-closed), Lab Controls page; its migration has been applied to the development database. P5-B administrator lab data reset complete: shared `LabDemoDataResetter` (also used by the seeder), typed confirmation, rate limit (section 11.7). P5-C (dashboard) not started |
+| 6-0: UI/UX foundation | Complete | Application-owned design tokens, shared page header and status badge components, grouped Administration navigation, skip link and main landmark, visible focus, standalone 403/404/419/429/500 error pages (`docs/ui-foundation.md`) |
+| 6-1: UI/UX modernization and official branding | Complete (pending final review) | Official SQLiGuard logo and pixel-exact shield mark (`public/images/branding/`), logo-based palette, brand components, split-screen login with show/hide password, redesigned home, dashboards, demonstration, history, administration and error pages. No change to authentication or database behaviour |
 
 ## 9. SQL Injection Demonstrations
 
@@ -515,7 +520,7 @@ Results never include a password or digest. The credentials table is unreadable 
 
 | Requirement | How it is met |
 | --- | --- |
-| Local only | Refused unless `VulnerableMode::isAvailable()`. Checked in the runner (which returns a "refused" panel while Secure Mode still runs) and again in the executor (which throws) |
+| Local only, and not disabled by an administrator | Refused unless `VulnerableMode::isAvailable()` (`local` AND the Lab Controls setting enabled; section 11). Checked in the runner (which returns a "refused" panel with the fixed reason while Secure Mode still runs) and again in the executor (which throws). Both use the request's single resolved state, so they cannot disagree |
 | Fresh connection per execution | `ConnectionFactory::make(config('database.connections.lab'))` creates a new connection that is never registered with the `DatabaseManager`, so nothing else can obtain or reuse it. It is disconnected in `finally` |
 | Never reused for Secure Mode | Secure Mode uses the managed `DB::connection('lab')`. Tests compare PostgreSQL backend PIDs |
 | Altered session settings cannot persist | Each execution runs inside `BEGIN` → `SET TRANSACTION READ ONLY` → `SET LOCAL statement_timeout = '5s'`, and is always rolled back. The connection is then discarded |
@@ -530,7 +535,7 @@ The page shows the generated SQL with the user's characters highlighted, and the
 ### 9.4 Running the demonstrations locally
 
 1. Make sure `APP_ENV=local` in `.env`. Vulnerable Mode is refused in any other environment.
-2. Run `php artisan migrate`, then `php artisan db:seed --class=LabDemoSeeder`. The seeder can be re-run at any time to restore the fake data.
+2. Run `php artisan migrate`, then `php artisan db:seed --class=LabDemoSeeder`. The seeder can be re-run at any time to restore the fake data, or an administrator can use **Reset lab data** in Lab Controls (section 11.7). The migration also creates the Lab Controls setting, enabled. Without it, Vulnerable Mode is refused (section 11.2).
 3. Run `npm run build`, then `php artisan serve --host=127.0.0.1`.
 4. Log in as an Administrator or Student/Tester and open **Demonstrations**.
 
@@ -702,3 +707,154 @@ All dynamic output on the history pages is escaped with Blade `{{ }}`.
 - `results_differ` is accepted as `false` even when the two stored row counts differ; its value comes from the row comparison, which the database cannot repeat.
 - On SQLite (tests only), date filters compare stored timestamp text, which is correct while timestamps are stored in UTC, as with the configured `app.timezone`. PostgreSQL compares real instants.
 - Each `POST` of a demonstration creates a record: resubmitting the form records another, real comparison (the 30-per-minute rate limit still applies).
+
+## 11. Administrator Lab Controls (Vulnerable Mode and lab data reset)
+
+### 11.1 Effective availability rule
+
+Vulnerable Mode may run only when **both** conditions hold:
+
+```
+APP_ENV=local AND vulnerable_mode_enabled=true
+```
+
+`App\Demonstrations\VulnerableMode::isAvailable()` is the only source of this answer. The environment is checked **first**: outside `local`, the setting is never read (not even queried), so it can never make Vulnerable Mode available there. The administrator setting can only make the rule stricter. Secure Mode never consults it and always runs.
+
+`VulnerableMode::state()` returns the reason as an `App\Enums\VulnerableModeState`:
+
+| State | When | Vulnerable Mode | Fixed reason shown on the demonstration page |
+| --- | --- | --- | --- |
+| `available` | `local` and the setting is enabled | Runs; the lab warning banner is shown | none |
+| `not_local` | Any environment other than `local` (setting not read) | Refused | "Vulnerable Mode is only available when SQLiGuard runs in the local lab environment, so the server refused to execute it." |
+| `disabled_by_administrator` | `local` and the setting is disabled | Refused | "Vulnerable Mode has been disabled by an administrator, so the server refused to execute it." |
+| `setting_unavailable` | `local` and the setting is missing or unreadable (section 11.2) | Refused | "The Vulnerable Mode setting could not be read, so Vulnerable Mode is disabled and the server refused to execute it." |
+
+The demonstration list and form pages show a matching notice ("… Only Secure Mode will run.") whenever Vulnerable Mode is unavailable. The reason is **display-only**: history stores just the existing `refused` status and its metadata (section 10.2), with no reason field.
+
+### 11.2 Fail-closed behavior
+
+Inside `local`, anything other than a readable row with `vulnerable_mode_enabled = true` refuses Vulnerable Mode:
+
+| Situation | Result | Log entry (warning, no context) |
+| --- | --- | --- |
+| The settings row is missing | `setting_unavailable` | "The Vulnerable Mode setting is missing. Vulnerable Mode is disabled." |
+| The table is missing, the database is unreachable, or the read fails | `setting_unavailable` | "The Vulnerable Mode setting could not be read. Vulnerable Mode is disabled." |
+| Any other unexpected error while resolving the setting | `setting_unavailable` | "The Vulnerable Mode setting could not be read. Vulnerable Mode is disabled." |
+
+The log entries never contain the exception, its message, SQL, bindings, input or credentials, and are written at most once per request. In particular, until the migration that creates `lab_control_settings` has been run, a `local` installation refuses Vulnerable Mode and logs the "could not be read" warning; Secure Mode keeps working.
+
+### 11.3 Settings table (`public.lab_control_settings`)
+
+Created on the application connection (`pgsql`) by migration `2026_11_24_084855_create_lab_control_settings_table`. It is application data in `public`, not part of the `lab` schema, and the lab account has no privilege on it.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | enum, primary key | The only allowed value is `'singleton'` |
+| `vulnerable_mode_enabled` | `boolean` | `true` after migration (keeps the existing local behavior) |
+| `updated_by_user_id` | `bigint`, nullable, → `users.id` `ON DELETE RESTRICT` | The administrator who last changed the setting; `NULL` for the initial row |
+| `updated_at` | `timestamptz`, default `CURRENT_TIMESTAMP` | Written with its UTC offset by the model |
+
+- **Exactly one row.** The `id` enum creates `CHECK (id IN ('singleton'))` on both PostgreSQL and SQLite, and the primary key forbids a duplicate, so a second row cannot be inserted.
+- **Initial row.** The migration inserts `('singleton', true, NULL)`.
+- **Model.** `App\Models\LabControlSetting` has nothing mass assignable. Values, including the acting administrator, are set on the server with `forceFill()`.
+- Rolling the migration back removes the setting, after which Vulnerable Mode fails closed.
+
+### 11.4 One resolution per request
+
+`App\Demonstrations\VulnerableModeAvailability` (a `scoped` service) resolves the state once and reuses it for every check during the same request: the controller, the lab warning banner, `DemonstrationRunner` and `VulnerableQueryExecutor`.
+
+- If an administrator changes the setting while a demonstration is running, that run finishes with the state it started with. The runner and executor can never disagree, so there is no half-refused run and no error.
+- The state is resolved again for every new HTTP request (a new `Request` object, including in long-lived workers) and after Laravel clears scoped instances (between queue jobs). No value outlives its request, and no cache is involved.
+
+### 11.5 Lab Controls page and authorization
+
+| Route | Name | Middleware | Purpose |
+| --- | --- | --- | --- |
+| `GET /admin/lab-controls` | `admin.lab-controls.show` | `role:administrator` | Configured setting (Enabled, Disabled or Unknown), the environment restriction, the effective availability with its reason, and who last changed it |
+| `PATCH /admin/lab-controls/vulnerable-mode` | `admin.lab-controls.vulnerable-mode.update` | `role:administrator`, `throttle:lab-controls` (10 per minute per user) | Enable or disable Vulnerable Mode |
+
+- Both actions are authorized against `LabControlSettingPolicy` (`view` and `update`, administrators only). Students get 403, and guests are redirected to the login page.
+- The update uses CSRF and `UpdateVulnerableModeRequest`, which accepts only `vulnerable_mode_enabled` (`required`, `boolean`). Any other submitted field, including `updated_by_user_id`, is ignored. The acting administrator always comes from the authenticated request.
+- The row is locked while it is updated. If it is missing, the update recreates the single `singleton` row.
+- Outside `local`, the page states that the setting cannot make Vulnerable Mode available there, whatever its value. The setting can still be changed, but it has no effect outside `local`.
+- Fixed feedback: "Vulnerable Mode setting enabled." / "Vulnerable Mode setting disabled.", or "The Vulnerable Mode setting could not be saved. It has not been changed."
+- A **Lab Controls** navigation link and a card on the administrator dashboard are shown to administrators only. Hiding them is not authorization: every route is checked.
+
+| Event | Level | Message | Context |
+| --- | --- | --- | --- |
+| Setting changed | info | "Vulnerable Mode setting changed." | `vulnerable_mode_enabled`, `administrator_id` |
+| Setting could not be saved | warning | "The Vulnerable Mode setting could not be saved." | `administrator_id` |
+| Page could not read the setting | warning | "The Vulnerable Mode setting could not be read for Lab Controls." | none |
+
+There is no separate audit table; the row records only the last change.
+
+### 11.6 Effect on demonstrations
+
+When Vulnerable Mode is disabled by an administrator (or the setting is unavailable) in `local`:
+
+- the comparison still completes: Vulnerable Mode returns the existing `refused` result with the fixed reason, Secure Mode runs normally, and the input is still classified
+- the lab warning banner is hidden, and the demonstration pages explain why only Secure Mode will run
+- history records the comparison with the existing `refused` metadata only (no row count, no duration, `results_differ` `NULL`)
+- the read-only transaction, fresh connection, statement timeout, row limit and result handling of Vulnerable Mode are unchanged, and `Comparison::inputAlteredQuery()` is unchanged
+
+There is no session to end: each demonstration run is a separate request, so the next run uses the new setting.
+
+### 11.7 Lab data reset
+
+An administrator can restore the fictitious demonstration data to its original sample records from the Lab Controls page. It replaces whatever is in the five lab tables, including data that was added or changed by hand.
+
+**One implementation.** `App\Demonstrations\LabDemoDataResetter` holds the only definition of the sample rows and is the only code that writes them. `LabDemoSeeder` delegates to it, and keeps its public constants and `randomPassword()` as aliases of the resetter's.
+
+| Table (the complete allowlist) | Sample rows restored |
+| --- | ---: |
+| `lab.demo_accounts` | 4 |
+| `lab.demo_account_credentials` | 4 |
+| `lab.demo_products` | 6 |
+| `lab.demo_internal_projects` | 3 |
+| `lab.demo_documents` | 5 |
+
+**How a reset writes.**
+
+- **Connection:** the application connection `pgsql` (`sqliguard_app`, which owns the `lab` tables), injected with `#[Database('pgsql')]`. The resetter refuses the `lab` connection, by name or by its account, before running anything. `sqliguard_lab` stays SELECT-only.
+- **One transaction:** every delete and insert runs in a single transaction. If any statement fails, everything is rolled back and the previous data stays.
+- **Order:** deletes run child before parent (`lab.demo_account_credentials` before `lab.demo_accounts`, then the three independent tables); inserts run parent before child.
+- **Statements:** plain `DELETE` and `INSERT` on the five allowlisted tables only, with the fixed sample IDs. No `TRUNCATE`, `CASCADE`, schema, permission or sequence statements (the tables have no sequences).
+- **Fake passwords:** generated as in section 4.2. `demo.analyst` keeps the published password, and every other fake account gets a new random password on every reset.
+- **Failure:** reported as one fixed `RuntimeException` ("The lab demonstration data could not be reset.") with no previous exception, so no SQL, bindings (which include password digests) or connection details can reach a log, a page or the console. This also applies to the seeder.
+
+**Not affected:** application accounts, comparison history, `lab_control_settings`, permissions, and anything in `public`.
+
+| Route | Name | Middleware | Purpose |
+| --- | --- | --- | --- |
+| `POST /admin/lab-controls/lab-data/reset` | `admin.lab-controls.lab-data.reset` | `role:administrator`, `throttle:lab-data-reset` (3 per minute per administrator) | Reset the lab data |
+
+- **Authorization:** `ResetLabDataRequest` authorizes against `LabControlSettingPolicy::resetLabData` (administrators only). Students get 403, and guests are redirected to the login page. The reset card is shown only to users holding that ability.
+- **Typed confirmation:** the request accepts only `confirmation`, which must be exactly `RESET LAB DATA` (case and inner spacing included) and is checked on the server. Surrounding spaces are removed by the global `TrimStrings` middleware, as for all administrator input. A missing, wrong or malformed value is rejected with a fixed message that never repeats it. Any other submitted field is ignored; the acting administrator comes from the authenticated request.
+- **CSRF:** the form uses the standard CSRF token.
+- **Rate limit:** rejected confirmations count toward the three attempts per minute.
+- **Feedback:** "The lab demonstration data was reset to its original sample records." or "The lab demonstration data could not be reset. No changes were saved." A failure never shows the success message.
+
+| Event | Level | Message | Context |
+| --- | --- | --- | --- |
+| Reset completed | info | "Lab demonstration data reset." | `administrator_id` |
+| Reset failed | warning | "The lab demonstration data could not be reset." | `administrator_id` |
+
+The application log is an operational record, not an immutable audit log. It never contains the typed confirmation, lab records, fake passwords or digests, SQL, bindings or exception details; the failure is deliberately not reported to the exception handler.
+
+**Tests** (none writes to `sqliguardDB`; each points the `pgsql` connection at a closed port as a safety net):
+
+| Test | Covers |
+| --- | --- |
+| `tests/Feature/Demonstrations/LabDemoDataResetterTest.php` | Run against an isolated in-memory SQLite database with an attached `lab` schema. Its credentials foreign key is `ON DELETE RESTRICT`, so a parent-first delete fails there. Covers the allowlist, order and counts; exact sample rows; published digest kept and others rotated; added and changed rows replaced; the exact statement sequence (no TRUNCATE, CASCADE or DDL); full rollback with one fixed message and no chained exception; refusal of the `lab` connection; the container injecting `pgsql`; and the seeder delegating to the resetter |
+| `tests/Feature/Http/Controllers/Admin/LabDataResetControllerTest.php` | With a mocked resetter: guest redirect, student 403 and no reset card, administrator page content, policy ability, one reset per accepted request and none per rejected one, every rejected confirmation, trimming, forged actor fields ignored, CSRF, three attempts per minute per administrator, fixed success and failure messages, logged metadata, untouched settings, history and accounts, and Vulnerable Mode controls unchanged |
+
+**Known limits.**
+
+- PostgreSQL-specific behaviour was not exercised by the tests: the transaction rollback and the `CASCADE` foreign key were tested only against SQLite, never against `sqliguardDB` or another PostgreSQL database. Concurrent behaviour (below) was not tested at all.
+- **Two resets at the same moment** (expected from PostgreSQL's default `READ COMMITTED` isolation, **not tested**): they cannot both succeed. The second one's inserts conflict with the first one's committed rows, so it fails with the fixed message and the first reset's data stays.
+- **A comparison that runs during a reset can see different data in its two modes.**
+  - The reset itself is atomic. All of its deletes and inserts run in one transaction, and other database sessions never see its uncommitted intermediate writes: they see the tables as they were before the reset until it commits, and the complete sample data afterwards.
+  - A comparison, however, is not one database operation. Vulnerable Mode runs first, on its own fresh `lab` connection, and Secure Mode then runs a separate statement on the managed `lab` connection (section 9). Under PostgreSQL's default `READ COMMITTED` isolation, each of these statements sees the data committed when it starts, so a reset can commit between them.
+  - That comparison may then show the old dataset in one mode and the new dataset in the other, and its "different results" outcome can reflect the reset rather than the injection. The current implementation does not give both modes one consistent snapshot.
+  - This never leaves the lab tables half-reset or damages their integrity; it only affects what that one comparison displays and records. Running the comparison again after the reset shows a consistent result.
+  - This scenario has not been verified against an isolated PostgreSQL test database.
