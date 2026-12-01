@@ -63,5 +63,9 @@
         </div>
     </div>
 
-    <p class="text-body-secondary small mt-4 mb-0">Dashboard summaries will be added in a later phase.</p>
+    @include('dashboards.partials.analytics', [
+        'dashboardRoute' => 'admin.dashboard',
+        'historyRoute' => 'admin.history.index',
+        'scopeDescription' => 'System-wide figures for every user\'s comparisons, including inactive accounts. Only aggregate counts are shown.',
+    ])
 </x-layouts.app>

@@ -1245,6 +1245,83 @@ code, kbd, pre, samp, .font-monospace {
 }
 
 /*
+ * 19b. Dashboard analytics (P5-C): summary figures, chart areas and the
+ * data tables beside them. Chart colours are read from the tokens by
+ * resources/js/dashboard.js.
+ */
+.sg-period-nav .nav-link {
+    padding: var(--sg-space-1) var(--sg-space-3);
+    font-size: var(--sg-font-size-sm);
+}
+
+.sg-stat {
+    padding: var(--sg-space-3) var(--sg-space-4);
+    border: 1px solid var(--sg-color-soft-border);
+    border-top: 3px solid var(--sg-color-teal);
+    border-radius: var(--sg-radius-lg);
+    background-color: var(--sg-color-surface);
+    box-shadow: var(--sg-shadow-sm);
+}
+
+.sg-stat p {
+    margin-bottom: 0;
+}
+
+.sg-stat__label {
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-sm);
+    font-weight: 600;
+}
+
+.sg-stat__value {
+    color: var(--sg-color-navy);
+    font-size: var(--sg-font-size-2xl);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.sg-stat__value--small {
+    font-size: var(--sg-font-size-lg);
+    padding-top: var(--sg-space-1);
+}
+
+.sg-stat__note {
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-xs);
+}
+
+.sg-chart {
+    position: relative;
+    height: 16rem;
+}
+
+.sg-activity-table {
+    max-height: 18rem;
+    overflow-y: auto;
+}
+
+.sg-analytics .table > thead th {
+    white-space: normal;
+}
+
+.sg-analytics caption {
+    caption-side: top;
+    padding-top: 0;
+    color: var(--sg-color-text-muted);
+    font-size: var(--sg-font-size-xs);
+}
+
+.sg-subtotal th,
+.sg-subtotal td {
+    font-weight: 700;
+    background-color: var(--sg-color-mist);
+}
+
+.sg-empty-state {
+    border-style: dashed;
+}
+
+/*
  * 20. Motion: only short hover feedback on cards is added. Under
  * prefers-reduced-motion it and every other transition are removed.
  */

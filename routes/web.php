@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\HistoryController as AdminHistoryController;
 use App\Http\Controllers\Admin\LabControlsController;
 use App\Http\Controllers\Admin\LabDataResetController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemonstrationController;
 use App\Http\Controllers\HistoryController;
+use App\Http\Controllers\StudentDashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
@@ -45,11 +47,11 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
     });
 
     Route::middleware('role:student')->prefix('student')->name('student.')->group(function () {
-        Route::view('dashboard', 'student.dashboard')->name('dashboard');
+        Route::get('dashboard', StudentDashboardController::class)->name('dashboard');
     });
 
     Route::middleware('role:administrator')->prefix('admin')->name('admin.')->group(function () {
-        Route::view('dashboard', 'admin.dashboard')->name('dashboard');
+        Route::get('dashboard', AdminDashboardController::class)->name('dashboard');
 
         Route::resource('users', UserController::class)->except(['show', 'destroy']);
         Route::patch('users/{user}/activate', [UserController::class, 'activate'])->name('users.activate');

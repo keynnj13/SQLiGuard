@@ -2,7 +2,7 @@
 
 **SQLiGuard: A Web Input Security Demonstrator Comparing Vulnerable and Parameterized Queries Against SQL Injection in a Controlled Lab Environment**
 
-This document records the approved architecture, database boundaries and feature scope. Update it when an approved decision changes. Status: Phase 5 in progress (P5-A administrator Vulnerable Mode control and P5-B administrator lab data reset complete; P5-C dashboard not started). Phase 6 UI work: P6-0 UI foundation complete, P6-1 official branding complete pending final review. 2026-11-30.
+This document records the approved architecture, database boundaries and feature scope. Update it when an approved decision changes. Status: Phase 5 complete (P5-A administrator Vulnerable Mode control, P5-B administrator lab data reset and P5-C dashboard and comparison analytics complete; P5-C accepted 2026-12-01). Phase 6 UI work: P6-0 UI foundation complete, P6-1 official branding complete (final review approved with minor follow-up, 2026-12-01). 2026-12-01.
 
 ## 1. Technology Stack
 
@@ -14,7 +14,7 @@ This document records the approved architecture, database boundaries and feature
 | Views | Blade | Shared layout: `<x-layouts.app>` |
 | UI | Bootstrap 5.3 | Bundled from npm by Vite, with no CDN, so the lab works offline |
 | JavaScript | Minimal | Bootstrap's JS (with Popper) only |
-| Charts | Chart.js 4 | Installed but not yet imported anywhere. Reserved for dashboard views, which are not implemented |
+| Charts | Chart.js 4 | Bundled locally by Vite and imported only by `resources/js/dashboard.js`, which only the student and administrator dashboards load (section 12) |
 | Build | Vite 8 + `laravel-vite-plugin` | Entries: `resources/css/app.css`, `resources/js/app.js` |
 | Dev tooling | Laravel Boost, Pint, PHPUnit | Boost guidelines live in `CLAUDE.md` / `AGENTS.md` |
 
@@ -28,9 +28,9 @@ The project follows the default Laravel 13 layout. New code goes in the conventi
 | --- | --- |
 | `app/Console/Commands` | Artisan commands (`sqliguard:create-admin`) |
 | `app/Enums` | `Role` (the single source of role identifiers), `DemonstrationType`, `PayloadCategory`, `DemonstrationErrorCategory`, `VulnerableModeState` |
-| `app/Http/Controllers` | Thin controllers (`Auth/LoginController`, `DashboardController`, `DemonstrationController`, `HistoryController`, `Admin/UserController`, `Admin/HistoryController`, `Admin/LabControlsController`, `Admin/LabDataResetController`) |
+| `app/Http/Controllers` | Thin controllers (`Auth/LoginController`, `DashboardController` (the `/dashboard` redirect), `StudentDashboardController`, `DemonstrationController`, `HistoryController`, `Admin/DashboardController`, `Admin/UserController`, `Admin/HistoryController`, `Admin/LabControlsController`, `Admin/LabDataResetController`) |
 | `app/Http/Middleware` | `EnsureUserHasRole` (`role:` alias) and `EnsureAccountIsActive` |
-| `app/Http/Requests` | Form Requests for every application input (`RunDemonstrationRequest`, `ComparisonHistoryRequest`, `Admin/ResetLabDataRequest`, login and account requests) |
+| `app/Http/Requests` | Form Requests for every application input (`RunDemonstrationRequest`, `ComparisonHistoryRequest`, `DashboardPeriodRequest`, `Admin/ResetLabDataRequest`, login and account requests) |
 | `app/Policies` | Authorization: `UserPolicy` (accounts), `ComparisonRecordPolicy` (history) and `LabControlSettingPolicy` (Lab Controls) |
 | `app/Models` | Application models on the `pgsql` connection (`User`, `ComparisonRecord`, `LabControlSetting`) |
 | `database/migrations` | All schema changes, run on `pgsql`. Existing migrations are never edited |
@@ -41,13 +41,14 @@ The project follows the default Laravel 13 layout. New code goes in the conventi
 | `resources/views/auth`, `admin`, `student`, `errors` | Login, role landing pages, account management, 403 page |
 | `tests/Feature` | Feature tests, mirroring the path of the class under test |
 | `docs/` | Project documentation |
-| `app/Demonstrations` | Demonstration engine (section 9): the three demonstration definitions, `DemonstrationRunner`, `VulnerableQueryExecutor` (the only class that executes string-built SQL), `Comparison`, `ModeResult`, `ComparisonRecorder` (section 10), `VulnerableMode` with its per-request resolver `VulnerableModeAvailability` (section 11), and `LabDemoDataResetter`, the single definition of the fictitious lab data and the only code that writes it (section 11.7) |
+| `app/Demonstrations` | Demonstration engine (section 9): the three demonstration definitions, `DemonstrationRunner`, `VulnerableQueryExecutor` (the only class that executes string-built SQL), `Comparison`, `ModeResult`, `ComparisonRecorder` (section 10), `VulnerableMode` with its per-request resolver `VulnerableModeAvailability` (section 11), `LabDemoDataResetter`, the single definition of the fictitious lab data and the only code that writes it (section 11.7), and `ComparisonStatistics`, the aggregate dashboard figures (section 12) |
 | `app/Demonstrations/Classification` | `PayloadClassifier` and its read-only result `Classification` (section 9.5) |
 | `app/Enums/DemonstrationType.php` | The three demonstration identifiers used in URLs |
 | `database/seeders/LabDemoSeeder.php` | Repeatable fictitious data for the `lab` tables; delegates to `LabDemoDataResetter` |
 | `resources/views/demonstrations` | Shared demonstration list and side-by-side comparison page, including the classification panel |
 | `resources/views/history`, `resources/views/admin/history` | Comparison history lists and detail page (section 10) |
 | `resources/views/admin/lab-controls` | Administrator Lab Controls page (section 11) |
+| `resources/views/dashboards`, `resources/js/dashboard.js` | Shared comparison analytics partial, the invalid-period page and the dashboard-only Chart.js entry (section 12) |
 
 ## 3. Database Architecture
 
@@ -259,12 +260,14 @@ Implemented capabilities:
 | View all users' comparison history (`/admin/history`) | ✓ | |
 | Enable or disable Vulnerable Mode in Lab Controls (`/admin/lab-controls`). It can never enable it outside the `local` environment (section 11) | ✓ | |
 | Reset the fictitious lab demonstration data in Lab Controls, with a typed confirmation (section 11.7) | ✓ | |
+| View comparison analytics for own records on the Student/Tester dashboard (section 12) | | ✓ |
+| View system-wide comparison analytics (aggregate counts only, no per-user summaries) on the administrator dashboard (section 12) | ✓ | |
 
 Planned or out of scope (**not implemented**):
 
 | Capability | Status |
 | --- | --- |
-| Dashboard summaries (Chart.js) | Planned. Chart.js is installed but unused |
+| Per-user dashboard summaries, duration statistics, rule-ID frequency | Not implemented (section 12.6) |
 | Exporting, deleting, purging or retention management of comparison history | Not implemented (section 10) |
 
 - The main demonstration interface always runs the **same input** through both modes and shows the results **side by side**. A single mode toggle must not replace this comparison.
@@ -325,7 +328,7 @@ Sessions, cache (including the login rate limiter) and queue use the `database` 
 | `role:administrator` / `role:student` / `role:administrator,student` | The user's role, otherwise 403 | Route groups `admin.*` and `student.*`; `demonstrations.*` and `history.*` for both roles (`EnsureUserHasRole`) |
 | `UserPolicy` | `viewAny`, `create`, `update` allowed only for administrators | Every `Admin\UserController` action, through `Gate::authorize()` or the Form Request's `authorize()` |
 | `LabControlSettingPolicy` | `view`, `update` and `resetLabData` allowed only for administrators | Every `Admin\LabControlsController` action and `Admin\LabDataResetController`, through `Gate::authorize()` or the Form Request's `authorize()` (sections 11.5 and 11.7) |
-| `ComparisonRecordPolicy` | `viewAny` both roles; `viewAll` administrators; `view` administrators or the record's owner, otherwise **404** (`Response::denyAsNotFound()`); `update` and `delete` always denied | `HistoryController` and `Admin\HistoryController`, through `Gate::authorize()` (section 10.5) |
+| `ComparisonRecordPolicy` | `viewAny` both roles; `viewAll` administrators; `view` administrators or the record's owner, otherwise **404** (`Response::denyAsNotFound()`); `update` and `delete` always denied | `HistoryController` and `Admin\HistoryController`, through `Gate::authorize()` (section 10.5); `StudentDashboardController` (`viewAny`) and `Admin\DashboardController` (`viewAll`) for the dashboard figures (section 12) |
 | Controller integrity checks | No self role change, no self deactivation, at least one active administrator | Inside a database transaction (section 5.4) |
 
 Role checks are centralized in `User::hasRole()` / `User::isAdministrator()`, which the middleware, policy and views all use. Hidden navigation links are a convenience only. Every route is checked server-side. Unauthorized requests get the Bootstrap 403 page (`resources/views/errors/403.blade.php`).
@@ -453,6 +456,12 @@ No default or seeded administrator exists, and `DatabaseSeeder` creates no accou
   | `tests/Feature/Policies/ComparisonRecordPolicyTest.php` | `viewAny`, `viewAll`, `view` (404 status), `update`/`delete` denied |
   | `tests/Feature/Http/Controllers/HistoryControllerTest.php` | Guest redirect, own-only lists, administrator list, 403/404, malformed IDs, no write methods, navigation, pagination and ordering, detail page for every outcome, malformed stored rules, escaping, no N+1 queries, time zone, plus † a real run viewed through every history page without input, SQL or rows |
   | `tests/Feature/Http/Requests/ComparisonHistoryRequestTest.php` | Every filter alone and combined, inclusive dates in the application time zone, literal `%`/`_`/`\` user search, invalid filters (422), prohibited `user` on `/history` |
+- Dashboard and comparison analytics (P5-C, section 12). Both run only on the in-memory SQLite test database with a frozen clock in UTC.
+
+  | Test | Covers |
+  | --- | --- |
+  | `tests/Feature/Demonstrations/ComparisonStatisticsTest.php` | Every metric definition (outcomes, mode statuses, failed, refused and truncated states, error categories, classification categories, the label-versus-outcome table, per-demonstration rows), the rate excluding not-compared records and its zero denominator, rounding, distinct users including inactive accounts, owned scope, calendar-day period starts (also in a non-UTC time zone), inclusive and exclusive boundaries, the all-time activity window, empty period versus no records, at most four aggregate queries with no hydrated record, chart data limited to fixed labels and counts, the fixed failure log message |
+  | `tests/Feature/Http/Controllers/DashboardAnalyticsTest.php` | Student isolation, administrator system-wide totals and users, default periods, invalid periods and the prohibited `user` parameter (422), both empty states, the unavailable notice with no details, chart JSON privacy, decorative canvases with adjacent tables and neutral wording, Chart.js loaded only on dashboards with figures, totals matching the history for the same period, the query budget during a request, the period navigation, role access and no write routes |
 
 ## 8. Phase Log
 
@@ -462,9 +471,9 @@ No default or seeded administrator exists, and `DatabaseSeeder` creates no accou
 | 2: Authentication and role management | Complete | Session login/logout with rate limiting, `Role` enum and `role`/`is_active` columns, role middleware and `UserPolicy`, administrator account management, `sqliguard:create-admin`, role landing pages |
 | 3: SQL injection demonstration engine | Complete | Tautology, UNION and comment demonstrations, side-by-side comparison, `lab` demo tables, seeder and narrow grants, isolated vulnerable executor, local-only enforcement |
 | 4: Validation, classification and history | Complete (pending final review) | Hardened demonstration input validation, rule-based payload classifier and classification panel, error categories and per-mode durations, metadata-only comparison history (table, model, recorder), personal and administrator history pages, read-only verify mode for `lab-hardening.sql`. No dashboard |
-| 5: Remaining core functionality | In progress | P5-A administrator Vulnerable Mode control accepted: `lab_control_settings`, per-request availability (`local` AND enabled, fail-closed), Lab Controls page; its migration has been applied to the development database. P5-B administrator lab data reset complete: shared `LabDemoDataResetter` (also used by the seeder), typed confirmation, rate limit (section 11.7). P5-C (dashboard) not started |
+| 5: Remaining core functionality | Complete | P5-A administrator Vulnerable Mode control accepted: `lab_control_settings`, per-request availability (`local` AND enabled, fail-closed), Lab Controls page; its migration has been applied to the development database. P5-B administrator lab data reset complete: shared `LabDemoDataResetter` (also used by the seeder), typed confirmation, rate limit (section 11.7). P5-C dashboard and comparison analytics accepted on 2026-12-01: `ComparisonStatistics` aggregate queries, 7-day / 30-day / all-time periods, own-records student figures and system-wide administrator figures, Chart.js charts with adjacent data tables, empty and unavailable states (section 12). No migration, schema or permission change |
 | 6-0: UI/UX foundation | Complete | Application-owned design tokens, shared page header and status badge components, grouped Administration navigation, skip link and main landmark, visible focus, standalone 403/404/419/429/500 error pages (`docs/ui-foundation.md`) |
-| 6-1: UI/UX modernization and official branding | Complete (pending final review) | Official SQLiGuard logo and pixel-exact shield mark (`public/images/branding/`), logo-based palette, brand components, split-screen login with show/hide password, redesigned home, dashboards, demonstration, history, administration and error pages. No change to authentication or database behaviour |
+| 6-1: UI/UX modernization and official branding | Complete | Official SQLiGuard logo and pixel-exact shield mark (`public/images/branding/`), logo-based palette, brand components, split-screen login with show/hide password, redesigned home, dashboards, demonstration, history, administration and error pages. No change to authentication or database behaviour. Final review approved with minor follow-up on 2026-12-01: every approved requirement met; the follow-up (token use in the P5-C summary figures and the P5-C patterns in `docs/ui-foundation.md`) is done. Mid-word wrapping of long emails in All History is accepted as optional polish |
 
 ## 9. SQL Injection Demonstrations
 
@@ -858,3 +867,79 @@ The application log is an operational record, not an immutable audit log. It nev
   - That comparison may then show the old dataset in one mode and the new dataset in the other, and its "different results" outcome can reflect the reset rather than the injection. The current implementation does not give both modes one consistent snapshot.
   - This never leaves the lab tables half-reset or damages their integrity; it only affects what that one comparison displays and records. Running the comparison again after the reset shows a consistent result.
   - This scenario has not been verified against an isolated PostgreSQL test database.
+
+## 12. Dashboard and Comparison Analytics (P5-C)
+
+### 12.1 Overview
+
+Both role dashboards keep their links and add a **Comparison analytics** section computed from the comparison history (`public.comparison_records`, section 10) on the `pgsql` connection. Nothing is stored for the dashboards: there is no new table, column, migration, index or permission.
+
+| Dashboard | Route (unchanged) | Controller | Records counted | Default period |
+| --- | --- | --- | --- | --- |
+| Student/Tester | `GET /student/dashboard` (`student.dashboard`, `role:student`) | `StudentDashboardController` | Own records only: `ComparisonRecord::query()->ownedBy($request->user())` | All time |
+| Administrator | `GET /admin/dashboard` (`admin.dashboard`, `role:administrator`) | `Admin\DashboardController` | Every user's records, including inactive accounts | Last 30 days |
+
+- **Authorization:** the existing `role:` middleware, plus `ComparisonRecordPolicy::viewAny` (student) or `viewAll` (administrator) through `Gate::authorize()`.
+- **Administrators** see system-wide aggregate figures only. There are no per-user summaries, and the administrator's own comparisons are not shown separately (they are included in the system-wide figures and listed in `/history`).
+- **Read-only:** both routes are `GET` only. There are no write routes.
+
+### 12.2 Periods (`DashboardPeriodRequest`)
+
+The only accepted parameter is `period`:
+
+| Value | Label | Records counted |
+| --- | --- | --- |
+| `7` | Last 7 days | Today and the previous 6 calendar days |
+| `30` | Last 30 days | Today and the previous 29 calendar days |
+| `all` | All time | No lower date boundary |
+
+- Days are calendar days in `app.timezone`, including today. The lower boundary is bound exactly like the history `from` filter (`ComparisonRecord::filtered()`), so the dashboard total equals the history list filtered with the same `from` date. The "View these comparisons in the history" link opens that list.
+- Any other value (for example `90`, `07`, `7.0`, text or an array) and any `user` parameter are rejected with a 422 page (`dashboards/invalid-period`) that lists fixed validation messages; nothing is flashed. The `user` parameter is prohibited on both dashboards, so a student can never widen their figures and the administrator dashboard never shows per-user summaries.
+
+### 12.3 Metric definitions
+
+| Figure | Definition |
+| --- | --- |
+| Comparisons | Number of records in the period |
+| Outcomes | "Different results" (`results_differ` true), "Same results" (false), "Not compared" (`NULL`), with the same wording as the history pages |
+| Different results among compared runs | Different ÷ (Different + Same), rounded to a whole percentage. Not-compared records are excluded. With no compared run the figure is "—", never 0% |
+| Mode statuses | Vulnerable Mode executed, failed and refused; Secure Mode executed and failed |
+| Truncated results | Vulnerable Mode results cut at the 50-row limit (`vulnerable_truncated`) |
+| Failures by error category | Count per `DemonstrationErrorCategory` and mode. Only categories that occurred are listed |
+| Outcomes by demonstration | Outcome counts per demonstration type (chart and table) |
+| Activity per day | Comparisons per calendar day for the period; for "All time", the most recent 30 days (chart and table) |
+| Classification label and observed outcome | Outcome counts per classifier category, grouped as "Attack-like label (UNION, tautology or comment)" (`PayloadCategory::PRECEDENCE`) and "Normal or unknown label", with subtotals |
+| Users with comparisons | Administrator only: distinct `user_id` values in the period, including inactive accounts |
+| Last comparison | The most recent `created_at` in the period, shown in `app.timezone` |
+
+**Wording.** The outcome figure is always "Different results among compared runs". It is not an attack success rate. The classification table is a neutral cross-tabulation: its note says it compares the classifier's labels with observed result differences only, and that it does not measure detection accuracy or show whether an attack worked. A different result can also come from a failed Vulnerable Mode, and a label describes only the form of the input (section 9.5).
+
+**Not included:** durations (they are not a performance benchmark, section 10.2), classifier rule-ID frequency, and per-user summaries.
+
+### 12.4 Query approach (`App\Demonstrations\ComparisonStatistics`)
+
+- The controller passes the scope; the service never decides whose records to count. Every student query is built on `ownedBy(authenticated user)`.
+- All figures are computed by the database with aggregate queries (`COUNT`, `SUM(CASE WHEN … THEN 1 ELSE 0 END)`, `MAX`, `COUNT(DISTINCT user_id)`) on the query builder (`toBase()`), so no `ComparisonRecord` is loaded or hydrated. Filter values are bound parameters; only fixed column names and enum values appear in the SQL.
+- At most four queries per dashboard:
+  1. one summary row for the period (outcomes, statuses, truncation, error categories, category × outcome, last comparison, and distinct users for administrators)
+  2. outcomes grouped by demonstration type
+  3. one row of per-day conditional counts over the activity window, using the same time-zone-aware boundaries
+  4. only when the period is empty, an `exists` check that tells "no records at all" from "none in this period"
+
+  Queries 2 and 3 are skipped when the period has no records.
+- The existing indexes `(user_id, created_at, id)` and `(created_at, id)` serve the owner and date conditions.
+
+### 12.5 Privacy, charts and accessibility
+
+- **Chart data** is embedded as `<script type="application/json" id="sg-dashboard-chart-data">` (Blade `@json`, which escapes `<`, `>`, `&`, `'` and `"`). It holds fixed labels (outcome labels, demonstration titles, short day labels) and aggregate counts only: never names, emails, submitted inputs, SQL, bindings, returned rows, rule IDs or other stored values. All other figures are rendered with `{{ }}`.
+- **Chart.js** is bundled locally by Vite in a separate entry, `resources/js/dashboard.js`, which registers only the bar chart parts. The analytics partial loads it only when there are figures to chart, so no other page (and no empty dashboard) loads Chart.js; `resources/js/app.js` does not import it.
+- **Accessible equivalents:** every canvas is inside an `aria-hidden` wrapper, and each chart has an adjacent data table with a caption and the same figures (the activity table is inside a `<details>` element). Outcome and status meanings are always text, never colour alone. Chart colours come from the `--sg-*` tokens.
+- **Motion:** chart animation is disabled when `prefers-reduced-motion: reduce` matches, in addition to the global CSS rule.
+- **Empty states:** "No comparisons have been recorded yet." (with a link to the demonstrations) or "No comparisons in the selected period." (with a link to all time).
+- **Unavailable:** if the statistics queries fail with a database error, the dashboard still renders with the fixed notice "Summaries are temporarily unavailable." and the warning "Dashboard statistics could not be loaded." is logged with no context: no exception, SQL, bindings or connection details.
+
+### 12.6 Known limits
+
+- Figures are computed on every dashboard request; nothing is cached. This is sized for a classroom lab, not for large histories.
+- The tests run on SQLite in UTC. The boundary format is the one the history filter already uses on PostgreSQL, but the test suite does not run the dashboard queries against PostgreSQL.
+- Per-user summaries, duration statistics and rule-ID frequency are deliberately not implemented.

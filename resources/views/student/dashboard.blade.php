@@ -32,4 +32,10 @@
             </div>
         </div>
     </div>
+
+    @include('dashboards.partials.analytics', [
+        'dashboardRoute' => 'student.dashboard',
+        'historyRoute' => 'history.index',
+        'scopeDescription' => 'Figures for your own comparisons only.',
+    ])
 </x-layouts.app>

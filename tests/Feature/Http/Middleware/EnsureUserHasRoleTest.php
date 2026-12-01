@@ -4,6 +4,7 @@ namespace Tests\Feature\Http\Middleware;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -53,7 +54,11 @@ class EnsureUserHasRoleTest extends TestCase
         $administrator = User::factory()->administrator()->create();
         $target = User::factory()->create();
 
-        $response = $this->actingAs($administrator)->get(route($routeName, ['user' => $target]));
+        // Only routes that declare {user} receive it: as a query string it is
+        // rejected by the dashboard (DashboardPeriodRequest prohibits `user`).
+        $parameters = in_array('user', Route::getRoutes()->getByName($routeName)->parameterNames(), true) ? ['user' => $target] : [];
+
+        $response = $this->actingAs($administrator)->get(route($routeName, $parameters));
 
         $response->assertOk();
     }

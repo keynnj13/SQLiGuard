@@ -9,7 +9,9 @@ The shared visual and accessibility foundation for SQLiGuard's Blade pages: P6-0
 | `public/images/branding/sqliguard-logo.png` | The official logo (300 × 300 PNG), used exactly as supplied |
 | `public/images/branding/sqliguard-mark.png` | The shield only: a pixel-exact 168 × 168 crop of the official logo (region x 66–233, y 31–198), with no scaling, redrawing or recolouring. Also the favicon |
 | `resources/css/app.css` | Imports Bootstrap, then defines the `--sg-*` tokens and the rules that apply them |
-| `resources/js/app.js` | Bootstrap's JavaScript and the show/hide password button |
+| `resources/js/app.js` | Bootstrap's JavaScript and the show/hide password button. It never imports Chart.js |
+| `resources/js/dashboard.js` | Dashboard-only Vite entry (P5-C): registers Chart.js bar charts and draws them from the page's chart data |
+| `resources/views/dashboards/partials/analytics.blade.php` | The shared "Comparison analytics" section of the student and administrator dashboards (P5-C) |
 | `resources/views/components/layouts/app.blade.php` | Application layout: skip link, branded header and navigation, lab warning, `main#main-content`, footer |
 | `resources/views/components/layouts/error.blade.php` | Standalone layout for HTTP error pages (no authenticated navigation, no database access) |
 | `resources/views/components/brand-logo.blade.php` | `<x-brand-logo>`: the full official logo |
@@ -96,6 +98,25 @@ Use `--sg-*` tokens in new CSS. Do not add new hex values in views.
 | Query previews | `sg-code` |
 | Login | `sg-auth` split screen. Below 768px the branding panel stacks above the form and keeps only the logo, name and tagline |
 
+## Dashboard analytics (P5-C)
+
+Both dashboards include `dashboards/partials/analytics.blade.php` after their link sections, under the section title "Comparison analytics". The figures and their definitions are in `docs/architecture.md` section 12.
+
+| Pattern | Classes | Notes |
+|---|---|---|
+| Period selector | `nav nav-pills sg-period-nav` | Last 7 days, Last 30 days, All time. The current period is the active pill with `aria-current="page"` |
+| Summary figures | `sg-stat` with `sg-stat__label`, `sg-stat__value` (`--small` for dates) and `sg-stat__note` | A surface card with a teal top edge. The label is always text; the note explains the figure, for example "4 of 9 compared runs" |
+| Chart areas | `sg-chart` | A fixed-height (16rem) `aria-hidden` wrapper around one `<canvas>`. Every chart has an adjacent data table with a caption and the same figures |
+| Activity table | `sg-activity-table` inside a `<details>` element | Scrolls vertically at 18rem |
+| Analytics tables | `table table-sm` inside `table-responsive` | Header cells may wrap (`.sg-analytics .table > thead th`), so the tables fit their cards on desktop; on phones they scroll inside the card, never the page |
+| Subtotal rows | `sg-subtotal` | Bold, on the mist background |
+| Empty states | `card sg-empty-state` | Dashed border: "No comparisons have been recorded yet." or "No comparisons in the selected period." |
+| Unavailable | `alert alert-warning` with `role="status"` | The fixed notice "Summaries are temporarily unavailable." |
+
+**Chart script.** `resources/js/dashboard.js` is a separate Vite entry, bundled locally with Chart.js (no CDN). The partial loads it with `@vite` only when there are figures to chart, so no other page, and no empty dashboard, downloads Chart.js. It reads the chart data from `<script type="application/json" id="sg-dashboard-chart-data">`, which holds fixed labels and aggregate counts only. Chart colours come from the tokens: `--sg-color-danger` (Different results), `--sg-color-success` (Same results), `--sg-color-neutral` (Not compared) and `--sg-color-teal-deep` (activity). Each chart has a legend or a single labelled series, and its table carries the same meaning in text.
+
+**Without JavaScript.** If the script fails or JavaScript is off, the summary figures and every table remain; only the chart areas stay empty.
+
 ## Accessibility conventions
 
 - **Skip link and main landmark:** every layout starts with a skip link to `#main-content`, which is the `<main>` element (`tabindex="-1"`).
@@ -108,4 +129,4 @@ Use `--sg-*` tokens in new CSS. Do not add new hex values in views.
   - Use `role="status"` for confirmations and notices.
   - Use `role="alert"` only for errors the user must act on.
   - The lab warning is `role="note"`.
-- **Motion:** only a short shadow change on hover is added. Under `prefers-reduced-motion: reduce`, all transitions and animations are removed.
+- **Motion:** only a short shadow change on hover and a short chart animation are added. Under `prefers-reduced-motion: reduce`, all transitions and animations are removed, and `dashboard.js` draws the charts without animation.
