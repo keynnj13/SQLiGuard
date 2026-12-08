@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http\Requests;
 
 use App\Enums\DemonstrationType;
+use App\Enums\Role;
 use App\Http\Requests\RunDemonstrationRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -21,8 +22,26 @@ class RunDemonstrationRequestTest extends TestCase
     private const string CONTROL_MESSAGE = 'must not contain control characters.';
 
     /**
-     * Validate a payload exactly as the controller would, without running the
-     * demonstration. Returns the input handed to the runner.
+     * Build the request as the router would, for a POST to the demonstration.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function demonstrationRequest(DemonstrationType $type, array $data, ?User $user): RunDemonstrationRequest
+    {
+        $request = RunDemonstrationRequest::create('/demonstrations/'.$type->value, 'POST', $data);
+        $route = (new Route('POST', 'demonstrations/{demonstration}', []))->bind($request);
+        $route->setParameter('demonstration', $type);
+        $request->setRouteResolver(fn (): Route => $route);
+        $request->setUserResolver(fn (): ?User => $user);
+        $request->setContainer($this->app)->setRedirector($this->app->make(Redirector::class));
+
+        return $request;
+    }
+
+    /**
+     * Validate a payload exactly as the controller would, for a signed-in
+     * student, without running the demonstration. Returns the input handed to
+     * the runner.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, string>
@@ -31,15 +50,33 @@ class RunDemonstrationRequestTest extends TestCase
      */
     private function validatedInput(DemonstrationType $type, array $data): array
     {
-        $request = RunDemonstrationRequest::create('/demonstrations/'.$type->value, 'POST', $data);
-        $route = (new Route('POST', 'demonstrations/{demonstration}', []))->bind($request);
-        $route->setParameter('demonstration', $type);
-        $request->setRouteResolver(fn (): Route => $route);
-        $request->setContainer($this->app)->setRedirector($this->app->make(Redirector::class));
+        $request = $this->demonstrationRequest($type, $data, User::factory()->make(['role' => Role::Student]));
 
         $request->validateResolved();
 
         return $request->demonstrationInput();
+    }
+
+    /**
+     * @return array<string, array{?Role, bool}>
+     */
+    public static function requesters(): array
+    {
+        return [
+            'super admin is refused' => [Role::SuperAdministrator, false],
+            'administrator is authorized' => [Role::Administrator, true],
+            'student is authorized' => [Role::Student, true],
+            'guest is refused' => [null, false],
+        ];
+    }
+
+    #[DataProvider('requesters')]
+    public function test_only_users_who_may_run_demonstrations_are_authorized(?Role $role, bool $authorized): void
+    {
+        $user = $role === null ? null : User::factory()->make(['role' => $role]);
+        $request = $this->demonstrationRequest(DemonstrationType::Tautology, ['username' => 'demo.analyst'], $user);
+
+        $this->assertSame($authorized, $request->authorize());
     }
 
     /**

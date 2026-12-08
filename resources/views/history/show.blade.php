@@ -8,7 +8,7 @@
             </p>
             @if ($showOwner)
                 <p data-owner>
-                    Run by {{ $record->user->name }} &lt;{{ $record->user->email }}&gt;
+                    Run by {{ $record->user->name }}
                     @unless ($record->user->is_active)
                         <x-status-badge tone="danger" class="ms-1">Inactive</x-status-badge>
                     @endunless
@@ -16,8 +16,12 @@
             @endif
         </x-slot:description>
         <x-slot:actions>
-            <a href="{{ route('demonstrations.show', $record->demonstration_type) }}" class="btn btn-primary btn-sm">Run this demonstration again</a>
-            <a href="{{ route('history.index') }}" class="btn btn-outline-secondary btn-sm">Back to My Comparison History</a>
+            @can('run-demonstrations')
+                <a href="{{ route('demonstrations.show', $record->demonstration_type) }}" class="btn btn-primary btn-sm">Run this demonstration again</a>
+            @endcan
+            @can('viewAny', App\Models\ComparisonRecord::class)
+                <a href="{{ route('history.index') }}" class="btn btn-outline-secondary btn-sm">Back to My Comparison History</a>
+            @endcan
             @can('viewAll', App\Models\ComparisonRecord::class)
                 <a href="{{ route('admin.history.index') }}" class="btn btn-outline-secondary btn-sm">Back to All Comparison History</a>
             @endcan

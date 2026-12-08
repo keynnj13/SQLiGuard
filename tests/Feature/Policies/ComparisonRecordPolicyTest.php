@@ -50,6 +50,16 @@ class ComparisonRecordPolicyTest extends TestCase
         $this->assertSame($isAdministrator, $user->can('view', $this->recordOwnedBy(2)));
     }
 
+    public function test_super_admin_lists_and_views_everyones_records_but_has_no_personal_list(): void
+    {
+        $superAdministrator = $this->user(Role::SuperAdministrator, 1);
+
+        $this->assertFalse($superAdministrator->can('viewAny', ComparisonRecord::class));
+        $this->assertTrue($superAdministrator->can('viewAll', ComparisonRecord::class));
+        $this->assertTrue($superAdministrator->can('view', $this->recordOwnedBy(2)));
+        $this->assertTrue($superAdministrator->can('view', $this->recordOwnedBy(3)));
+    }
+
     public function test_another_users_record_is_denied_as_not_found(): void
     {
         $response = Gate::forUser($this->user(Role::Student, 1))->inspect('view', $this->recordOwnedBy(2));
@@ -64,6 +74,7 @@ class ComparisonRecordPolicyTest extends TestCase
     public static function everyRole(): array
     {
         return [
+            'super admin' => [Role::SuperAdministrator],
             'administrator' => [Role::Administrator],
             'student' => [Role::Student],
         ];

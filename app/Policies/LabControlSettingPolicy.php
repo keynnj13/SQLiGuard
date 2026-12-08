@@ -2,12 +2,14 @@
 
 namespace App\Policies;
 
+use App\Enums\Role;
 use App\Models\User;
 
 /**
- * Authorization for the administrator Lab Controls (Vulnerable Mode setting
- * and the lab data reset). Only administrators may view or use them; the
- * routes are also in the `role:administrator` group.
+ * Authorization for the Lab Controls (Vulnerable Mode setting and the lab
+ * data reset). Only Super Admins and Administrators may view or use them; the
+ * routes are also in the `role:super_administrator,administrator` group.
+ * Every real change is audited with the acting account.
  */
 class LabControlSettingPolicy
 {
@@ -16,7 +18,7 @@ class LabControlSettingPolicy
      */
     public function view(User $user): bool
     {
-        return $user->isAdministrator();
+        return $user->hasRole(Role::SuperAdministrator, Role::Administrator);
     }
 
     /**
@@ -24,7 +26,7 @@ class LabControlSettingPolicy
      */
     public function update(User $user): bool
     {
-        return $user->isAdministrator();
+        return $user->hasRole(Role::SuperAdministrator, Role::Administrator);
     }
 
     /**
@@ -32,6 +34,6 @@ class LabControlSettingPolicy
      */
     public function resetLabData(User $user): bool
     {
-        return $user->isAdministrator();
+        return $user->hasRole(Role::SuperAdministrator, Role::Administrator);
     }
 }

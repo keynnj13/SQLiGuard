@@ -1,6 +1,6 @@
 {{--
-    Comparison analytics (P5-C), shared by the student and administrator
-    dashboards. $summary is ComparisonStatistics::summarize() output, or null
+    Comparison analytics (P5-C), shared by the student, administrator and
+    Super Admin dashboards. $summary is ComparisonStatistics::summarize() output, or null
     when the statistics could not be loaded. Only fixed labels and aggregate
     counts are shown; every value is escaped. Each chart's canvas is
     decorative (aria-hidden) and has an adjacent data table with the same figures.
@@ -40,8 +40,11 @@
         <div class="card sg-empty-state">
             <div class="card-body">
                 <p class="mb-2 fw-semibold">No comparisons have been recorded yet.</p>
-                <p class="text-body-secondary mb-3">Figures appear here after a demonstration comparison is run.</p>
-                <a href="{{ route('demonstrations.index') }}" class="btn btn-outline-primary btn-sm">Open demonstrations</a>
+                @php($canRunDemonstrations = auth()->user()?->can('run-demonstrations') ?? false)
+                <p class="text-body-secondary {{ $canRunDemonstrations ? 'mb-3' : 'mb-0' }}">Figures appear here after a demonstration comparison is run.</p>
+                @if ($canRunDemonstrations)
+                    <a href="{{ route('demonstrations.index') }}" class="btn btn-outline-primary btn-sm">Open demonstrations</a>
+                @endif
             </div>
         </div>
     @elseif ($summary['total'] === 0)

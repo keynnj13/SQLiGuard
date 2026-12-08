@@ -133,7 +133,7 @@ class HistoryControllerTest extends TestCase
             ->assertDontSee('own.student@example.test');
     }
 
-    public function test_an_administrator_opens_any_record_and_sees_its_owner(): void
+    public function test_an_administrator_opens_any_record_and_sees_its_owner_without_their_email(): void
     {
         $administrator = User::factory()->administrator()->create();
         $student = User::factory()->create(['name' => 'Owner Person', 'email' => 'owner.person@example.test']);
@@ -141,8 +141,125 @@ class HistoryControllerTest extends TestCase
 
         $this->actingAs($administrator)->get(route('history.show', $record))
             ->assertOk()
-            ->assertSee('Run by Owner Person &lt;owner.person@example.test&gt;', false)
-            ->assertSee('Back to All Comparison History');
+            ->assertSee('Run by Owner Person')
+            ->assertDontSee('owner.person@example.test')
+            ->assertSee('Back to All Comparison History')
+            ->assertSee('Back to My Comparison History')
+            ->assertSee('Run this demonstration again');
+    }
+
+    public function test_a_super_admin_opens_any_record_and_sees_its_owner_without_their_email(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $student = User::factory()->inactive()->create(['name' => 'Owner Person', 'email' => 'owner.person@example.test']);
+        $record = ComparisonRecord::factory()->for($student)->create();
+
+        $this->actingAs($superAdministrator)->get(route('history.show', $record))
+            ->assertOk()
+            ->assertSee(self::PRIVACY)
+            ->assertSeeInOrder(['data-owner', 'Run by Owner Person', 'Inactive'], false)
+            ->assertDontSee('owner.person@example.test')
+            ->assertSee('Back to All Comparison History')
+            ->assertSee('href="'.route('admin.history.index').'"', false);
+    }
+
+    public function test_a_super_admins_record_page_links_only_to_pages_a_super_admin_may_open(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $record = ComparisonRecord::factory()->for(User::factory())->create(['demonstration_type' => DemonstrationType::Tautology]);
+
+        $this->actingAs($superAdministrator)->get(route('history.show', $record))
+            ->assertOk()
+            ->assertDontSee('Back to My Comparison History')
+            ->assertDontSee('href="'.route('history.index').'"', false)
+            ->assertDontSee('Run this demonstration again')
+            ->assertDontSee('href="'.route('demonstrations.show', DemonstrationType::Tautology).'"', false);
+    }
+
+    public function test_a_super_admin_sees_every_users_records_with_their_owners(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $student = User::factory()->inactive()->create(['name' => 'Fictional Student']);
+        $administrator = User::factory()->administrator()->create(['name' => 'Fictional Admin']);
+        $first = ComparisonRecord::factory()->for($student)->create(['created_at' => '2026-11-20 10:00:00']);
+        $second = ComparisonRecord::factory()->for($administrator)->create(['created_at' => '2026-11-21 10:00:00']);
+
+        $response = $this->actingAs($superAdministrator)->get(route('admin.history.index'));
+
+        $response->assertOk()
+            ->assertSee('<h1 class="h3 mb-0">All Comparison History</h1>', false)
+            ->assertSee(self::PRIVACY)
+            ->assertSee('<th scope="col">User</th>', false)
+            ->assertSee('id="filter-user"', false)
+            ->assertSeeInOrder(['Fictional Admin', 'Fictional Student', 'Inactive'])
+            ->assertSee('href="'.route('history.show', $first).'"', false)
+            ->assertDontSee('My Comparison History')
+            ->assertDontSee('href="'.route('history.index').'"', false);
+        $this->assertSame([$second->id, $first->id], $response->viewData('records')->pluck('id')->all());
+    }
+
+    public function test_the_administrators_all_history_page_still_links_to_their_own_history(): void
+    {
+        $this->actingAs(User::factory()->administrator()->create())->get(route('admin.history.index'))
+            ->assertOk()
+            ->assertSee('My Comparison History')
+            ->assertSee('href="'.route('history.index').'"', false);
+    }
+
+    public function test_a_super_admin_filters_and_pages_through_all_history(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $owner = User::factory()->create(['name' => 'Filtered Owner']);
+        ComparisonRecord::factory()->for($owner)->count(16)->normal()->create(['demonstration_type' => DemonstrationType::Comment]);
+        ComparisonRecord::factory()->for($owner)->count(2)->normal()->create(['demonstration_type' => DemonstrationType::Union]);
+        ComparisonRecord::factory()->for(User::factory())->count(3)->normal()->create(['demonstration_type' => DemonstrationType::Comment]);
+
+        $records = $this->actingAs($superAdministrator)
+            ->get(route('admin.history.index', ['type' => 'comment', 'altered' => 'no', 'user' => 'filtered owner']))
+            ->assertOk()
+            ->viewData('records');
+
+        $this->assertSame(16, $records->total());
+        $this->assertTrue($records->getCollection()->every(fn (ComparisonRecord $record): bool => $record->user_id === $owner->id));
+        $this->assertStringContainsString('user=filtered', $records->nextPageUrl());
+
+        $secondPage = $this->actingAs($superAdministrator)->get($records->nextPageUrl())->assertOk()->viewData('records');
+        $this->assertCount(1, $secondPage->items());
+    }
+
+    public function test_a_super_admins_invalid_filters_are_refused_without_running_the_list(): void
+    {
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->get(route('admin.history.index', ['type' => 'not-a-type']))
+            ->assertStatus(422)
+            ->assertSee('The history could not be filtered:')
+            ->assertSee('href="'.route('admin.history.index').'"', false);
+    }
+
+    public function test_a_super_admin_has_no_personal_history_list(): void
+    {
+        ComparisonRecord::factory()->for(User::factory())->create();
+
+        $this->actingAs(User::factory()->superAdministrator()->create())->get(route('history.index'))
+            ->assertForbidden()
+            ->assertSee('Access denied');
+    }
+
+    public function test_a_super_admin_opening_a_missing_record_gets_404(): void
+    {
+        $this->actingAs(User::factory()->superAdministrator()->create())->get('/history/999999')->assertNotFound();
+    }
+
+    public function test_a_student_record_page_keeps_its_demonstration_and_history_links(): void
+    {
+        $student = User::factory()->create();
+        $record = ComparisonRecord::factory()->for($student)->create(['demonstration_type' => DemonstrationType::Tautology]);
+
+        $this->actingAs($student)->get(route('history.show', $record))
+            ->assertOk()
+            ->assertSee('Run this demonstration again')
+            ->assertSee('href="'.route('demonstrations.show', DemonstrationType::Tautology).'"', false)
+            ->assertSee('href="'.route('history.index').'"', false);
     }
 
     /**
@@ -401,10 +518,15 @@ class HistoryControllerTest extends TestCase
             $this->actingAs($administrator)->get($url)
                 ->assertOk()
                 ->assertSee('&lt;b&gt;Mallory&lt;/b&gt; &amp; &quot;Eve&quot;', false)
-                ->assertSee('eve+&lt;i&gt;x&lt;/i&gt;@example.test', false)
                 ->assertDontSee('<b>Mallory</b>', false)
                 ->assertDontSee('<i>x</i>', false);
         }
+
+        // The lists show the owner's email; the record page shows no email.
+        foreach ([route('admin.history.index', ['user' => '<b>']), route('admin.history.index')] as $url) {
+            $this->actingAs($administrator)->get($url)->assertSee('eve+&lt;i&gt;x&lt;/i&gt;@example.test', false);
+        }
+        $this->actingAs($administrator)->get(route('history.show', $record))->assertDontSee('eve+', false);
     }
 
     public function test_the_administrator_list_eager_loads_owners_without_n_plus_one_queries(): void

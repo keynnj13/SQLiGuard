@@ -10,11 +10,12 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The `period` query parameter of the student and administrator dashboards.
+ * The `period` query parameter of the student, administrator and Super Admin
+ * dashboards.
  *
  * Only the three fixed periods are accepted. A `user` parameter is
- * prohibited on both dashboards, so a student cannot widen their figures and
- * the administrator dashboard never shows per-user summaries. Invalid input
+ * prohibited on every dashboard, so a student cannot widen their figures and
+ * the system-wide dashboards never show per-user summaries. Invalid input
  * receives a 422 page instead of a redirect, and nothing is flashed.
  */
 class DashboardPeriodRequest extends FormRequest

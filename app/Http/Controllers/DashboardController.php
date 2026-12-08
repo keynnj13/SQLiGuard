@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 class DashboardController extends Controller
 {
     /**
-     * Send the user to the landing page for their role.
+     * Send the user to the landing page for their role (Role::homeRoute()).
      */
     public function __invoke(Request $request): RedirectResponse
     {

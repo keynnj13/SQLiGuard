@@ -24,8 +24,10 @@ class UpdateUserRequest extends FormRequest
      * Get the validation rules that apply to the request.
      *
      * `role` is optional because the edit form does not submit it when an
-     * administrator edits their own account. The password is optional and is
-     * only changed when a new one is entered.
+     * administrator edits their own account. When present it must be one the
+     * acting user may assign (User::assignableRoles()), so a forged value such
+     * as `super_administrator` is rejected on the server. The password is
+     * optional and is only changed when a new one is entered.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -37,7 +39,7 @@ class UpdateUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')->ignore($user)],
-            'role' => ['sometimes', 'required', Rule::enum(Role::class)],
+            'role' => ['sometimes', 'required', Rule::enum(Role::class)->only($this->user()?->assignableRoles() ?? [])],
             'password' => ['nullable', 'string', 'confirmed', Password::defaults()],
         ];
     }

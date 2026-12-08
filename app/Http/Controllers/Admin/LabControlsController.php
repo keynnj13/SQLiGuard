@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Demonstrations\VulnerableMode;
+use App\Enums\AuditAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateVulnerableModeRequest;
+use App\Models\AuditLog;
 use App\Models\LabControlSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +17,9 @@ use PDOException;
 use Throwable;
 
 /**
- * Administrator Lab Controls. Routes are in the `role:administrator` group;
- * every action is also authorized against LabControlSettingPolicy.
+ * Lab Controls for Super Admins and Administrators. Routes are in the
+ * `role:super_administrator,administrator` group; every action is also
+ * authorized against LabControlSettingPolicy.
  *
  * The Vulnerable Mode setting can only make Vulnerable Mode stricter: it is
  * never consulted outside the local environment (VulnerableMode). Secure
@@ -54,21 +57,36 @@ class LabControlsController extends Controller
     /**
      * Enable or disable Vulnerable Mode. The acting administrator is taken
      * from the authenticated request, never from the submitted data.
+     *
+     * A real change is audited (lab.vulnerable_mode_changed) in the same
+     * transaction, with the previous value read under the row lock, so a
+     * failed save leaves no entry and concurrent changes cannot record a
+     * stale previous value. Saving the value it already has writes no entry.
      */
     public function updateVulnerableMode(UpdateVulnerableModeRequest $request): RedirectResponse
     {
         $enabled = $request->boolean('vulnerable_mode_enabled');
-        $administratorId = $request->user()->getKey();
+        $administrator = $request->user();
+        $administratorId = $administrator->getKey();
 
         try {
-            DB::transaction(function () use ($enabled, $administratorId): void {
+            DB::transaction(function () use ($enabled, $administrator, $administratorId): void {
                 $setting = LabControlSetting::query()->lockForUpdate()->find(LabControlSetting::SINGLETON_ID)
                     ?? (new LabControlSetting)->forceFill(['id' => LabControlSetting::SINGLETON_ID]);
+                $previous = $setting->exists ? $setting->vulnerable_mode_enabled : null;
 
                 $setting->forceFill([
                     'vulnerable_mode_enabled' => $enabled,
                     'updated_by_user_id' => $administratorId,
                 ])->save();
+
+                if ($previous !== $enabled) {
+                    // A missing setting row has no previous value to record.
+                    AuditLog::record(AuditAction::LabVulnerableModeChanged, $administrator, null, array_filter(
+                        ['from' => $previous, 'to' => $enabled],
+                        fn (?bool $value): bool => $value !== null,
+                    ));
+                }
             });
         } catch (PDOException) {
             Log::warning('The Vulnerable Mode setting could not be saved.', ['administrator_id' => $administratorId]);

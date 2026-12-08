@@ -5,6 +5,12 @@
         </x-slot:actions>
     </x-page-header>
 
+    @include('dashboards.partials.analytics', [
+        'dashboardRoute' => 'admin.dashboard',
+        'historyRoute' => 'admin.history.index',
+        'scopeDescription' => 'System-wide figures for every user\'s comparisons, including inactive accounts. Only aggregate counts are shown.',
+    ])
+
     <h2 class="sg-section-title">Teaching lab</h2>
     <div class="row g-4">
         <div class="col-md-6">
@@ -62,10 +68,4 @@
             </div>
         </div>
     </div>
-
-    @include('dashboards.partials.analytics', [
-        'dashboardRoute' => 'admin.dashboard',
-        'historyRoute' => 'admin.history.index',
-        'scopeDescription' => 'System-wide figures for every user\'s comparisons, including inactive accounts. Only aggregate counts are shown.',
-    ])
 </x-layouts.app>

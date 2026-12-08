@@ -23,6 +23,10 @@ class StoreUserRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
+     * The role must be one the acting user may assign (User::assignableRoles()),
+     * so a forged value such as `super_administrator` is rejected here, on the
+     * server, whatever the form offered.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -30,7 +34,7 @@ class StoreUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')],
-            'role' => ['required', Rule::enum(Role::class)],
+            'role' => ['required', Rule::enum(Role::class)->only($this->user()?->assignableRoles() ?? [])],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ];
     }

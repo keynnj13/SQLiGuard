@@ -2,10 +2,14 @@
 
 namespace Tests\Feature\Http\Controllers;
 
+use App\Demonstrations\ComparisonRecorder;
+use App\Demonstrations\DemonstrationRunner;
 use App\Enums\DemonstrationType;
 use App\Enums\Role;
+use App\Http\Middleware\EnsureUserHasRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -104,6 +108,87 @@ class DemonstrationControllerTest extends TestCase
 
         $this->actingAs($student)->get('/demonstrations/stacked-queries')->assertNotFound();
         $this->actingAs($student)->post('/demonstrations/stacked-queries', ['q' => 'x'])->assertNotFound();
+    }
+
+    /**
+     * Every demonstration route, with the values a run would submit.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function demonstrationRoutes(): array
+    {
+        return [
+            'demonstration list' => ['get', 'demonstrations.index'],
+            'demonstration page' => ['get', 'demonstrations.show'],
+            'demonstration run' => ['post', 'demonstrations.run'],
+        ];
+    }
+
+    /**
+     * Fail the test if the runner or the history recorder is ever built.
+     */
+    private function refuseToBuildTheRunner(): void
+    {
+        $this->app->bind(DemonstrationRunner::class, fn (): never => $this->fail('The demonstration runner was resolved.'));
+        $this->app->bind(ComparisonRecorder::class, fn (): never => $this->fail('The comparison recorder was resolved.'));
+    }
+
+    private function callAsSuperAdministrator(string $method, string $routeName): TestResponse
+    {
+        $parameters = $routeName === 'demonstrations.index' ? [] : ['demonstration' => DemonstrationType::Tautology];
+
+        return $this->actingAs(User::factory()->superAdministrator()->create())
+            ->call(strtoupper($method), route($routeName, $parameters), ['username' => "' OR '1'='1' --", 'password' => 'x']);
+    }
+
+    #[DataProvider('demonstrationRoutes')]
+    public function test_a_super_admin_is_refused_every_demonstration_route_and_nothing_runs(string $method, string $routeName): void
+    {
+        $this->refuseToBuildTheRunner();
+
+        $this->callAsSuperAdministrator($method, $routeName)->assertForbidden()->assertSee('Access denied');
+
+        $this->assertDatabaseCount('comparison_records', 0);
+    }
+
+    #[DataProvider('demonstrationRoutes')]
+    public function test_the_gate_refuses_a_super_admin_even_without_the_role_middleware(string $method, string $routeName): void
+    {
+        $this->withoutMiddleware(EnsureUserHasRole::class);
+        $this->refuseToBuildTheRunner();
+
+        $this->callAsSuperAdministrator($method, $routeName)->assertForbidden();
+
+        $this->assertDatabaseCount('comparison_records', 0);
+    }
+
+    /**
+     * @return array<string, array{?Role, bool}>
+     */
+    public static function gateRoles(): array
+    {
+        return [
+            'super admin is refused' => [Role::SuperAdministrator, false],
+            'administrator is allowed' => [Role::Administrator, true],
+            'student is allowed' => [Role::Student, true],
+            'guest is refused' => [null, false],
+        ];
+    }
+
+    #[DataProvider('gateRoles')]
+    public function test_the_run_demonstrations_gate_follows_the_role(?Role $role, bool $allowed): void
+    {
+        $gate = $role === null ? Gate::forUser(null) : Gate::forUser(User::factory()->make(['role' => $role]));
+
+        $this->assertSame($allowed, $gate->allows('run-demonstrations'));
+    }
+
+    #[DataProvider('roles')]
+    public function test_both_roles_see_the_demonstrations_link(Role $role): void
+    {
+        $this->actingAs(User::factory()->create(['role' => $role]))->get(route('demonstrations.index'))
+            ->assertOk()
+            ->assertSee('href="'.route('demonstrations.index').'">Demonstrations</a>', false);
     }
 
     public function test_student_still_cannot_reach_account_management(): void

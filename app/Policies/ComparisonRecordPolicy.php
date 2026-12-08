@@ -11,9 +11,10 @@ use Illuminate\Auth\Access\Response;
  * Authorization for demonstration history. Read-only: history records are
  * never updated or deleted through the application.
  *
- * Everyone sees their own history; administrators also see everyone's.
- * Another user's record is reported as missing (404), not forbidden, so its
- * existence is not revealed.
+ * Administrators and Students list their own history. Super Admins and
+ * Administrators see everyone's records (Super Admins run no demonstrations,
+ * so they have no history list of their own). A Student opening another
+ * user's record gets 404, not 403, so its existence is not revealed.
  */
 class ComparisonRecordPolicy
 {
@@ -30,16 +31,16 @@ class ComparisonRecordPolicy
      */
     public function viewAll(User $user): bool
     {
-        return $user->isAdministrator();
+        return $user->hasRole(Role::SuperAdministrator, Role::Administrator);
     }
 
     /**
-     * Determine whether the user can view the record: administrators any
-     * record, everyone else only their own (otherwise 404).
+     * Determine whether the user can view the record: Super Admins and
+     * Administrators any record, everyone else only their own (otherwise 404).
      */
     public function view(User $user, ComparisonRecord $comparisonRecord): Response
     {
-        return $user->isAdministrator() || $comparisonRecord->user_id === $user->getKey()
+        return $user->hasRole(Role::SuperAdministrator, Role::Administrator) || $comparisonRecord->user_id === $user->getKey()
             ? Response::allow()
             : Response::denyAsNotFound();
     }

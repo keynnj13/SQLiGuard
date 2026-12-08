@@ -112,10 +112,28 @@ class LayoutNavigationTest extends TestCase
         ];
     }
 
-    #[DataProvider('administrationPages')]
-    public function test_the_current_administration_page_is_marked(string $route, string $label): void
+    /**
+     * Each Administration page, opened by each role that may open it.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function administrationPagesByRole(): array
     {
-        $this->signIn('administrator');
+        $pages = [];
+
+        foreach (['administrator', 'super admin'] as $role) {
+            foreach (self::administrationPages() as $name => [$route, $label]) {
+                $pages["{$role}: {$name}"] = [$role, $route, $label];
+            }
+        }
+
+        return $pages;
+    }
+
+    #[DataProvider('administrationPagesByRole')]
+    public function test_the_current_administration_page_is_marked(string $role, string $route, string $label): void
+    {
+        $this->actingAs($role === 'super admin' ? User::factory()->superAdministrator()->create() : User::factory()->administrator()->create());
 
         $content = $this->get(route($route))->assertOk()->getContent();
 

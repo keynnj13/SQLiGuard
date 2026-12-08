@@ -48,7 +48,9 @@
                             <td class="text-end text-nowrap">
                                 @can('update', $user)
                                     <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-outline-secondary btn-sm">Edit</a>
+                                @endcan
 
+                                @can('changeStatus', $user)
                                     @if ($user->is_active)
                                         @unless ($user->is(auth()->user()))
                                             <form method="POST" action="{{ route('admin.users.deactivate', $user) }}" class="d-inline">

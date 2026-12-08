@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
- * Every user's demonstration history. Routes are in the `role:administrator`
- * group; the list is also authorized against ComparisonRecordPolicy.
+ * Every user's demonstration history. Routes are in the
+ * `role:super_administrator,administrator` group; the list is also authorized
+ * against ComparisonRecordPolicy.
  */
 class HistoryController extends Controller
 {

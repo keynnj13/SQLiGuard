@@ -3,9 +3,12 @@
 namespace App\Providers;
 
 use App\Demonstrations\VulnerableModeAvailability;
+use App\Enums\Role;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -27,6 +30,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+
+        // Who may open and run the SQL injection demonstrations: Administrators
+        // and Students only; Super Admins manage the platform and run none.
+        // Guests are refused because the callback requires a user. Checked by
+        // DemonstrationController and RunDemonstrationRequest in addition to the
+        // route middleware, and used to show or hide every demonstration link.
+        Gate::define('run-demonstrations', fn (User $user): bool => $user->hasRole(Role::Administrator, Role::Student));
 
         // Password policy for every account password (web forms and the
         // create-admin command). The 72-character cap avoids bcrypt silently

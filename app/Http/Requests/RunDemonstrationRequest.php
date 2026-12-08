@@ -48,11 +48,13 @@ class RunDemonstrationRequest extends FormRequest
     /**
      * Determine if the user is authorized to make this request.
      *
-     * Access is enforced by the `auth` and `role:administrator,student` route middleware.
+     * The `auth` and `role:administrator,student` route middleware run first;
+     * this also checks the `run-demonstrations` gate, so a refused user never
+     * reaches validation or the demonstration runner.
      */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->can('run-demonstrations') ?? false;
     }
 
     /**

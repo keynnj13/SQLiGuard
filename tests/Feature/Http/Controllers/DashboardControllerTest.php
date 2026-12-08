@@ -18,6 +18,7 @@ class DashboardControllerTest extends TestCase
     public static function roleLandingPages(): array
     {
         return [
+            'super admin' => [Role::SuperAdministrator, '/platform/dashboard'],
             'administrator' => [Role::Administrator, '/admin/dashboard'],
             'student' => [Role::Student, '/student/dashboard'],
         ];
@@ -31,5 +32,17 @@ class DashboardControllerTest extends TestCase
         $response = $this->actingAs($user)->get(route('dashboard'));
 
         $response->assertRedirect($landingPath);
+    }
+
+    #[DataProvider('roleLandingPages')]
+    public function test_logging_in_lands_each_role_on_its_own_dashboard(Role $role, string $landingPath): void
+    {
+        $this->withoutVite();
+        $user = User::factory()->create(['role' => $role, 'password' => 'Valid-Lab-Pass-42!']);
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'Valid-Lab-Pass-42!'])
+            ->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertRedirect($landingPath);
+        $this->get($landingPath)->assertOk();
     }
 }

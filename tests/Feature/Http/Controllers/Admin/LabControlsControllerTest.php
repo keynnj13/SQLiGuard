@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Http\Controllers\Admin;
 
+use App\Enums\AuditAction;
+use App\Enums\AuditActorSource;
 use App\Enums\VulnerableModeState;
+use App\Models\AuditLog;
 use App\Models\LabControlSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -273,5 +276,215 @@ class LabControlsControllerTest extends TestCase
     {
         $this->assertSame('singleton', LabControlSetting::SINGLETON_ID);
         $this->assertNotNull(LabControlSetting::query()->find(LabControlSetting::SINGLETON_ID));
+    }
+
+    public function test_each_real_change_is_audited_with_the_previous_and_new_value(): void
+    {
+        $administrator = User::factory()->administrator()->create(['name' => 'Auditing Admin']);
+
+        $this->update($administrator, '0')->assertSessionHas('status', 'Vulnerable Mode setting disabled.');
+        $this->update($administrator, '1')->assertSessionHas('status', 'Vulnerable Mode setting enabled.');
+
+        $entries = AuditLog::query()->orderBy('id')->get();
+        $this->assertCount(2, $entries);
+        foreach ($entries as $entry) {
+            $this->assertSame(AuditAction::LabVulnerableModeChanged, $entry->action);
+            $this->assertSame(AuditActorSource::Web, $entry->actor_source);
+            $this->assertSame($administrator->id, $entry->actor_user_id);
+            $this->assertSame('Auditing Admin', $entry->actor_name);
+            $this->assertNull($entry->target_user_id);
+            $this->assertNull($entry->target_name);
+        }
+        $this->assertSame(['from' => true, 'to' => false], $entries[0]->details);
+        $this->assertSame(['from' => false, 'to' => true], $entries[1]->details);
+    }
+
+    public function test_saving_the_value_the_setting_already_has_writes_no_audit_entry(): void
+    {
+        $this->update(User::factory()->administrator()->create(), '1')->assertSessionHas('status', 'Vulnerable Mode setting enabled.');
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_recreating_a_missing_setting_is_audited_without_a_previous_value(): void
+    {
+        $administrator = User::factory()->administrator()->create();
+        DB::table('lab_control_settings')->delete();
+
+        $this->update($administrator, '0')->assertSessionHas('status', 'Vulnerable Mode setting disabled.');
+
+        $this->assertSame(['to' => false], AuditLog::query()->sole()->details);
+    }
+
+    public function test_a_failed_save_writes_no_audit_entry(): void
+    {
+        $administrator = User::factory()->administrator()->create();
+        Schema::drop('lab_control_settings');
+
+        $this->update($administrator, '0')->assertSessionHasErrors('vulnerable_mode');
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_when_the_audit_entry_cannot_be_written_the_setting_is_not_changed(): void
+    {
+        $administrator = User::factory()->administrator()->create();
+        $settingBefore = $this->storedSetting();
+        Schema::drop('audit_logs');
+
+        $this->update($administrator, '0')
+            ->assertRedirect(route('admin.lab-controls.show'))
+            ->assertSessionHasErrors(['vulnerable_mode' => 'The Vulnerable Mode setting could not be saved. It has not been changed.'])
+            ->assertSessionMissing('status');
+
+        $this->assertEquals($settingBefore, $this->storedSetting());
+        $this->assertSame(['The Vulnerable Mode setting could not be saved.'], array_map(fn (MessageLogged $entry): string => $entry->message, $this->logged));
+    }
+
+    public function test_refused_and_rejected_changes_write_no_audit_entry(): void
+    {
+        $this->update(User::factory()->create(), '0')->assertForbidden();
+        $this->update(User::factory()->administrator()->create(), 'yes')->assertSessionHasErrors('vulnerable_mode_enabled');
+        $this->update(User::factory()->superAdministrator()->create(), 'yes')->assertSessionHasErrors('vulnerable_mode_enabled');
+
+        $this->assertDatabaseCount('audit_logs', 0);
+        $this->assertTrue((bool) $this->storedSetting()->vulnerable_mode_enabled);
+    }
+
+    public function test_a_super_admin_views_the_lab_controls(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $this->app->detectEnvironment(fn (): string => 'local');
+
+        $this->actingAs($superAdministrator)->get(route('admin.lab-controls.show'))
+            ->assertOk()
+            ->assertSee('<h1 class="h3 mb-1">Lab Controls</h1>', false)
+            ->assertSee('data-availability="available"', false)
+            ->assertSee(VulnerableModeState::Available->label())
+            ->assertSee('action="'.route('admin.lab-controls.vulnerable-mode.update').'"', false)
+            ->assertSee('Disable Vulnerable Mode')
+            ->assertSee('aria-label="Lab environment warning"', false)
+            ->assertSee('>Lab Controls</a>', false);
+    }
+
+    public function test_a_super_admin_disables_and_enables_vulnerable_mode_and_each_change_is_audited(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create(['name' => 'Platform Owner']);
+
+        $this->update($superAdministrator, '0')
+            ->assertRedirect(route('admin.lab-controls.show'))
+            ->assertSessionHas('status', 'Vulnerable Mode setting disabled.');
+        $this->assertFalse((bool) $this->storedSetting()->vulnerable_mode_enabled);
+        $this->assertSame($superAdministrator->id, (int) $this->storedSetting()->updated_by_user_id);
+
+        $this->actingAs($superAdministrator)->get(route('admin.lab-controls.show'))
+            ->assertSee('Enable Vulnerable Mode')
+            ->assertDontSee('Disable Vulnerable Mode')
+            ->assertSee('by Platform Owner', false);
+
+        $this->update($superAdministrator, '1')->assertSessionHas('status', 'Vulnerable Mode setting enabled.');
+        $this->assertTrue((bool) $this->storedSetting()->vulnerable_mode_enabled);
+
+        $entries = AuditLog::query()->orderBy('id')->get();
+        $this->assertCount(2, $entries);
+        foreach ($entries as $entry) {
+            $this->assertSame(AuditAction::LabVulnerableModeChanged, $entry->action);
+            $this->assertSame(AuditActorSource::Web, $entry->actor_source);
+            $this->assertSame($superAdministrator->id, $entry->actor_user_id);
+            $this->assertSame('Platform Owner', $entry->actor_name);
+            $this->assertNull($entry->target_user_id);
+            $this->assertNull($entry->target_name);
+        }
+        $this->assertSame(['from' => true, 'to' => false], $entries[0]->details);
+        $this->assertSame(['from' => false, 'to' => true], $entries[1]->details);
+
+        $raw = json_encode(DB::table('audit_logs')->get());
+        foreach ([$superAdministrator->email, $superAdministrator->password] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $raw);
+        }
+    }
+
+    public function test_a_super_admin_saving_the_value_the_setting_already_has_writes_no_audit_entry(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+
+        $this->update($superAdministrator, '1')->assertSessionHas('status', 'Vulnerable Mode setting enabled.');
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_when_the_audit_entry_cannot_be_written_a_super_admins_change_is_rolled_back(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $settingBefore = $this->storedSetting();
+        Schema::drop('audit_logs');
+
+        $this->update($superAdministrator, '0')
+            ->assertRedirect(route('admin.lab-controls.show'))
+            ->assertSessionHasErrors(['vulnerable_mode' => 'The Vulnerable Mode setting could not be saved. It has not been changed.'])
+            ->assertSessionMissing('status');
+
+        $this->assertEquals($settingBefore, $this->storedSetting());
+    }
+
+    #[DataProvider('invalidValues')]
+    public function test_a_super_admins_setting_is_validated_like_an_administrators(mixed $value): void
+    {
+        $this->update(User::factory()->superAdministrator()->create(), $value)
+            ->assertSessionHasErrors('vulnerable_mode_enabled');
+
+        $this->assertTrue((bool) $this->storedSetting()->vulnerable_mode_enabled);
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_a_super_admins_updates_are_rate_limited(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+
+        foreach (range(1, 10) as $attempt) {
+            $this->update($superAdministrator, $attempt % 2)->assertRedirect(route('admin.lab-controls.show'));
+        }
+
+        $this->update($superAdministrator, 1)->assertTooManyRequests();
+    }
+
+    public function test_a_super_admins_update_requires_a_valid_csrf_token(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        // CSRF verification is skipped in the testing environment.
+        $this->app->detectEnvironment(fn (): string => 'local');
+
+        $this->actingAs($superAdministrator)
+            ->withSession(['_token' => 'sa-6a-token'])
+            ->patch(route('admin.lab-controls.vulnerable-mode.update'), ['vulnerable_mode_enabled' => 0, '_token' => 'wrong-token'])
+            ->assertStatus(419);
+
+        $this->assertTrue((bool) $this->storedSetting()->vulnerable_mode_enabled);
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_the_audit_entry_ignores_submitted_fields_and_request_metadata(): void
+    {
+        $administrator = User::factory()->administrator()->create(['email' => 'audit.admin@example.test']);
+        $other = User::factory()->administrator()->create();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77'])
+            ->withHeader('User-Agent', 'AUDIT-UA-MARKER/1.0')
+            ->update($administrator, '0', [
+                'note' => 'FORM-VALUE-MARKER-5521',
+                'actor_user_id' => $other->id,
+                'action' => 'account.created',
+                'details' => ['from' => false, 'injected' => 'FORM-VALUE-MARKER-5521'],
+            ])->assertSessionHasNoErrors();
+
+        $entry = AuditLog::query()->sole();
+        $this->assertSame($administrator->id, $entry->actor_user_id);
+        $this->assertSame(AuditAction::LabVulnerableModeChanged, $entry->action);
+        $this->assertSame(['from' => true, 'to' => false], $entry->details);
+
+        $raw = json_encode(DB::table('audit_logs')->sole());
+        foreach (['FORM-VALUE-MARKER-5521', '203.0.113.77', 'AUDIT-UA-MARKER', 'audit.admin@example.test', $administrator->password] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $raw);
+        }
     }
 }

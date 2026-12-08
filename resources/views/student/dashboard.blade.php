@@ -5,6 +5,12 @@
         </x-slot:actions>
     </x-page-header>
 
+    @include('dashboards.partials.analytics', [
+        'dashboardRoute' => 'student.dashboard',
+        'historyRoute' => 'history.index',
+        'scopeDescription' => 'Figures for your own comparisons only.',
+    ])
+
     <h2 class="sg-section-title">Your workspace</h2>
     <div class="row g-4">
         <div class="col-md-7">
@@ -32,10 +38,4 @@
             </div>
         </div>
     </div>
-
-    @include('dashboards.partials.analytics', [
-        'dashboardRoute' => 'student.dashboard',
-        'historyRoute' => 'history.index',
-        'scopeDescription' => 'Figures for your own comparisons only.',
-    ])
 </x-layouts.app>

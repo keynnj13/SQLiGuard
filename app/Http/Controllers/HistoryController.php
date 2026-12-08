@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
- * Personal demonstration history (both roles, `role:administrator,student`).
+ * Personal demonstration history and the record detail page.
  *
- * The list always contains only the signed-in user's own records, also for
- * administrators; everyone's history is Admin\HistoryController. Records are
- * read-only and contain metadata only.
+ * The list (`role:administrator,student`) always contains only the signed-in
+ * user's own records, also for administrators; everyone's history is
+ * Admin\HistoryController. The detail page is also open to Super Admins
+ * (`role:super_administrator,administrator,student`), since All History links
+ * to it. Records are read-only and contain metadata only.
  */
 class HistoryController extends Controller
 {
@@ -38,16 +40,20 @@ class HistoryController extends Controller
     }
 
     /**
-     * Show one comparison: administrators any record, others only their own (404 otherwise).
+     * Show one comparison: Super Admins and Administrators any record, others
+     * only their own (404 otherwise).
+     *
+     * Viewers who may see everyone's history are shown the record's owner by
+     * name and account status only, never their email address.
      */
     public function show(Request $request, ComparisonRecord $comparisonRecord): View
     {
         Gate::authorize('view', $comparisonRecord);
 
-        $viewerIsAdministrator = $request->user()->isAdministrator();
+        $showOwner = $request->user()->can('viewAll', ComparisonRecord::class);
 
-        if ($viewerIsAdministrator) {
-            $comparisonRecord->load('user:id,name,email,is_active');
+        if ($showOwner) {
+            $comparisonRecord->load('user:id,name,is_active');
         }
 
         $classification = $comparisonRecord->storedClassification();
@@ -57,7 +63,7 @@ class HistoryController extends Controller
             'record' => $comparisonRecord,
             'classification' => $classification,
             'classificationRules' => $classification->displayRules($fieldLabels),
-            'showOwner' => $viewerIsAdministrator,
+            'showOwner' => $showOwner,
         ]);
     }
 }

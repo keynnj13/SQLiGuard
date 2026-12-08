@@ -39,11 +39,13 @@
                                        @if (request()->routeIs($dashboardRoute)) aria-current="page" @endif
                                        href="{{ route($dashboardRoute) }}">Dashboard</a>
                                 </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @if (request()->routeIs('demonstrations.*')) active @endif"
-                                       @if (request()->routeIs('demonstrations.*')) aria-current="page" @endif
-                                       href="{{ route('demonstrations.index') }}">Demonstrations</a>
-                                </li>
+                                @can('run-demonstrations')
+                                    <li class="nav-item">
+                                        <a class="nav-link @if (request()->routeIs('demonstrations.*')) active @endif"
+                                           @if (request()->routeIs('demonstrations.*')) aria-current="page" @endif
+                                           href="{{ route('demonstrations.index') }}">Demonstrations</a>
+                                    </li>
+                                @endcan
                                 @can('viewAny', App\Models\ComparisonRecord::class)
                                     <li class="nav-item">
                                         <a class="nav-link @if (request()->routeIs('history.*')) active @endif"
@@ -54,13 +56,14 @@
                                 {{--
                                     Administration menu: shown only when the user may open at least one
                                     of its destinations; every link keeps its own @can check. The
-                                    routes are also protected by role:administrator and the policies.
+                                    routes are also protected by their role: middleware and the policies.
                                 --}}
                                 @php
                                     $canOpenAdministration = auth()->user()->can('viewAll', App\Models\ComparisonRecord::class)
                                         || auth()->user()->can('view', App\Models\LabControlSetting::class)
-                                        || auth()->user()->can('viewAny', App\Models\User::class);
-                                    $inAdministration = request()->routeIs('admin.history.*', 'admin.lab-controls.*', 'admin.users.*');
+                                        || auth()->user()->can('viewAny', App\Models\User::class)
+                                        || auth()->user()->can('viewAny', App\Models\AuditLog::class);
+                                    $inAdministration = request()->routeIs('admin.history.*', 'admin.lab-controls.*', 'admin.users.*', 'platform.audit-log.*');
                                 @endphp
                                 @if ($canOpenAdministration)
                                     <li class="nav-item dropdown">
@@ -92,6 +95,13 @@
                                                     <a class="dropdown-item @if (request()->routeIs('admin.users.*')) active @endif"
                                                        @if (request()->routeIs('admin.users.*')) aria-current="page" @endif
                                                        href="{{ route('admin.users.index') }}">Accounts</a>
+                                                </li>
+                                            @endcan
+                                            @can('viewAny', App\Models\AuditLog::class)
+                                                <li>
+                                                    <a class="dropdown-item @if (request()->routeIs('platform.audit-log.*')) active @endif"
+                                                       @if (request()->routeIs('platform.audit-log.*')) aria-current="page" @endif
+                                                       href="{{ route('platform.audit-log.index') }}">Audit Log</a>
                                                 </li>
                                             @endcan
                                         </ul>

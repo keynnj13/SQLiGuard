@@ -3,7 +3,10 @@
 namespace Tests\Feature\Http\Controllers\Admin;
 
 use App\Demonstrations\LabDemoDataResetter;
+use App\Enums\AuditAction;
+use App\Enums\AuditActorSource;
 use App\Http\Controllers\Admin\LabDataResetController;
+use App\Models\AuditLog;
 use App\Models\ComparisonRecord;
 use App\Models\LabControlSetting;
 use App\Models\User;
@@ -14,6 +17,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
 use PDOException;
@@ -93,10 +97,99 @@ class LabDataResetControllerTest extends TestCase
         $this->assertSame([], $this->logged);
     }
 
-    public function test_only_administrators_hold_the_reset_ability(): void
+    public function test_only_super_admins_and_administrators_hold_the_reset_ability(): void
     {
+        $this->assertTrue(User::factory()->superAdministrator()->make()->can('resetLabData', LabControlSetting::class));
         $this->assertTrue(User::factory()->administrator()->make()->can('resetLabData', LabControlSetting::class));
         $this->assertFalse(User::factory()->make()->can('resetLabData', LabControlSetting::class));
+    }
+
+    public function test_a_super_admin_sees_the_reset_section(): void
+    {
+        $this->resetter->shouldNotReceive('reset');
+
+        $this->actingAs(User::factory()->superAdministrator()->create())->get(route('admin.lab-controls.show'))
+            ->assertOk()
+            ->assertSee('<h2 id="lab-data-reset-heading" class="h5 mb-0">Reset lab demonstration data</h2>', false)
+            ->assertSee('action="'.route('admin.lab-controls.lab-data.reset').'"', false)
+            ->assertSee('Type <strong>RESET LAB DATA</strong> to confirm', false);
+    }
+
+    public function test_a_super_admins_reset_runs_once_and_is_audited_with_the_super_admin_as_actor(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create(['name' => 'Platform Owner', 'email' => 'platform.owner@example.test']);
+        $settingBefore = DB::table('lab_control_settings')->sole();
+        $this->resetter->shouldReceive('reset')->once();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77'])
+            ->withHeader('User-Agent', 'AUDIT-UA-MARKER/1.0')
+            ->reset($superAdministrator)
+            ->assertRedirect(route('admin.lab-controls.show'))
+            ->assertSessionHas('status', LabDataResetController::SUCCESS_MESSAGE)
+            ->assertSessionHasNoErrors();
+
+        $entry = AuditLog::query()->sole();
+        $this->assertSame(AuditAction::LabDataReset, $entry->action);
+        $this->assertSame(AuditActorSource::Web, $entry->actor_source);
+        $this->assertSame($superAdministrator->id, $entry->actor_user_id);
+        $this->assertSame('Platform Owner', $entry->actor_name);
+        $this->assertNull($entry->target_user_id);
+        $this->assertSame([], $entry->details);
+
+        $raw = json_encode(DB::table('audit_logs')->sole());
+        foreach ([self::PHRASE, '203.0.113.77', 'AUDIT-UA-MARKER', 'platform.owner@example.test', $superAdministrator->password, LabDemoDataResetter::PUBLISHED_SAMPLE_PASSWORD] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $raw);
+        }
+
+        $this->assertSame(['Lab demonstration data reset.'], array_map(fn (MessageLogged $entry): string => $entry->message, $this->logged));
+        $this->assertEquals($settingBefore, DB::table('lab_control_settings')->sole(), 'The Vulnerable Mode setting is untouched.');
+    }
+
+    public function test_when_the_audit_entry_cannot_be_written_a_super_admins_reset_is_rolled_back(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $this->resetter->shouldReceive('reset')->once()->andReturnUsing(function (): void {
+            DB::table('cache')->insert(['key' => 'reset-probe', 'value' => 'written by the reset', 'expiration' => 0]);
+        });
+        Schema::drop('audit_logs');
+
+        $this->reset($superAdministrator)
+            ->assertRedirect(route('admin.lab-controls.show'))
+            ->assertSessionHasErrors(['lab_data_reset' => LabDataResetController::FAILURE_MESSAGE])
+            ->assertSessionMissing('status');
+
+        $this->assertDatabaseMissing('cache', ['key' => 'reset-probe']);
+    }
+
+    public function test_a_super_admins_failed_reset_writes_no_audit_entry(): void
+    {
+        $this->resetter->shouldReceive('reset')->once()->andThrow(new RuntimeException('SECRET-FAILURE-DETAIL-8812'));
+
+        $this->reset(User::factory()->superAdministrator()->create())
+            ->assertSessionHasErrors(['lab_data_reset' => LabDataResetController::FAILURE_MESSAGE]);
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_a_super_admins_reset_needs_the_typed_confirmation(): void
+    {
+        $this->resetter->shouldNotReceive('reset');
+
+        $this->reset(User::factory()->superAdministrator()->create(), ['confirmation' => 'reset lab data'])
+            ->assertSessionHasErrors('confirmation');
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_a_super_admins_resets_are_limited_to_three_attempts_per_minute(): void
+    {
+        $superAdministrator = User::factory()->superAdministrator()->create();
+        $this->resetter->shouldReceive('reset')->times(3);
+
+        $this->reset($superAdministrator)->assertSessionHas('status');
+        $this->reset($superAdministrator)->assertSessionHas('status');
+        $this->reset($superAdministrator)->assertSessionHas('status');
+        $this->reset($superAdministrator)->assertTooManyRequests();
     }
 
     public function test_an_administrator_sees_the_reset_section_with_its_explanation_and_typed_confirmation(): void
@@ -301,6 +394,70 @@ class LabDataResetControllerTest extends TestCase
         foreach (['SECRET-FAILURE-DETAIL-8812', 'SQLSTATE', 'demo_account_credentials", "password_digest', 'hunter2', 'db.internal.test', str_repeat('ab', 32)] as $detail) {
             $page->assertDontSee($detail, false);
         }
+    }
+
+    public function test_a_successful_reset_is_audited_once_without_details(): void
+    {
+        $administrator = User::factory()->administrator()->create(['name' => 'Resetting Admin', 'email' => 'resetting.admin@example.test']);
+        $this->resetter->shouldReceive('reset')->once();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77'])
+            ->withHeader('User-Agent', 'AUDIT-UA-MARKER/1.0')
+            ->reset($administrator)
+            ->assertSessionHas('status', LabDataResetController::SUCCESS_MESSAGE);
+
+        $entry = AuditLog::query()->sole();
+        $this->assertSame(AuditAction::LabDataReset, $entry->action);
+        $this->assertSame(AuditActorSource::Web, $entry->actor_source);
+        $this->assertSame($administrator->id, $entry->actor_user_id);
+        $this->assertSame('Resetting Admin', $entry->actor_name);
+        $this->assertNull($entry->target_user_id);
+        $this->assertSame([], $entry->details);
+
+        $raw = json_encode(DB::table('audit_logs')->sole());
+        foreach ([self::PHRASE, '203.0.113.77', 'AUDIT-UA-MARKER', 'resetting.admin@example.test', $administrator->password, LabDemoDataResetter::PUBLISHED_SAMPLE_PASSWORD] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $raw);
+        }
+    }
+
+    #[DataProvider('failures')]
+    public function test_a_failed_reset_writes_no_audit_entry(Closure $failure): void
+    {
+        $this->resetter->shouldReceive('reset')->once()->andThrow($failure());
+
+        $this->reset(User::factory()->administrator()->create())
+            ->assertSessionHasErrors(['lab_data_reset' => LabDataResetController::FAILURE_MESSAGE]);
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_when_the_audit_entry_cannot_be_written_the_reset_is_rolled_back(): void
+    {
+        $administrator = User::factory()->administrator()->create();
+        // Stands in for the resetter's writes: on PostgreSQL the resetter and
+        // the audit entry share the default `pgsql` connection, as here.
+        $this->resetter->shouldReceive('reset')->once()->andReturnUsing(function (): void {
+            DB::table('cache')->insert(['key' => 'reset-probe', 'value' => 'written by the reset', 'expiration' => 0]);
+        });
+        Schema::drop('audit_logs');
+
+        $this->reset($administrator)
+            ->assertRedirect(route('admin.lab-controls.show'))
+            ->assertSessionHasErrors(['lab_data_reset' => LabDataResetController::FAILURE_MESSAGE])
+            ->assertSessionMissing('status');
+
+        $this->assertDatabaseMissing('cache', ['key' => 'reset-probe']);
+        $this->assertSame(['The lab demonstration data could not be reset.'], array_map(fn (MessageLogged $entry): string => $entry->message, $this->logged));
+    }
+
+    public function test_refused_and_rejected_resets_write_no_audit_entry(): void
+    {
+        $this->resetter->shouldNotReceive('reset');
+
+        $this->reset(User::factory()->create())->assertForbidden();
+        $this->reset(User::factory()->administrator()->create(), ['confirmation' => 'wrong'])->assertSessionHasErrors('confirmation');
+
+        $this->assertDatabaseCount('audit_logs', 0);
     }
 
     public function test_the_vulnerable_mode_controls_keep_their_own_authorization_and_behaviour(): void

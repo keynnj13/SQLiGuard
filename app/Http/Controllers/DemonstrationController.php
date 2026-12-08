@@ -11,13 +11,17 @@ use App\Demonstrations\VulnerableMode;
 use App\Enums\DemonstrationType;
 use App\Http\Requests\RunDemonstrationRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
  * Shared demonstration interface for Administrators and Students/Testers
- * (`role:administrator,student`). The comparison is returned directly as
- * response data; only its metadata is saved to the history
- * (ComparisonRecorder), never the input, SQL or rows.
+ * (`role:administrator,student`). Every action also checks the
+ * `run-demonstrations` gate (for `run`, in RunDemonstrationRequest, before the
+ * runner is reached), so Super Admins are refused even without the route
+ * middleware. The comparison is returned directly as response data; only its
+ * metadata is saved to the history (ComparisonRecorder), never the input, SQL
+ * or rows.
  */
 class DemonstrationController extends Controller
 {
@@ -26,6 +30,8 @@ class DemonstrationController extends Controller
      */
     public function index(): View
     {
+        Gate::authorize('run-demonstrations');
+
         return view('demonstrations.index', [
             'types' => DemonstrationType::cases(),
             'vulnerableModeAvailable' => VulnerableMode::isAvailable(),
@@ -38,6 +44,8 @@ class DemonstrationController extends Controller
      */
     public function show(Request $request, DemonstrationType $demonstration): View
     {
+        Gate::authorize('run-demonstrations');
+
         $sample = $demonstration->demonstration()->samples()[$request->string('sample')->toString()] ?? null;
 
         return $this->page($demonstration, $sample['values'] ?? []);
