@@ -47,6 +47,17 @@ class UserFactory extends Factory
     }
 
     /**
+     * A Super Admin account. Tests only: the application never creates one
+     * through the web interface.
+     */
+    public function superAdministrator(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => Role::SuperAdministrator,
+        ]);
+    }
+
+    /**
      * Indicate that the user's account has been deactivated.
      */
     public function inactive(): static

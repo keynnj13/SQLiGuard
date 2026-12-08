@@ -2,10 +2,17 @@
 
 namespace Tests\Feature\Console\Commands;
 
+use App\Enums\AuditAction;
+use App\Enums\AuditActorSource;
 use App\Enums\Role;
+use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
 class CreateAdministratorTest extends TestCase
@@ -96,5 +103,92 @@ class CreateAdministratorTest extends TestCase
             ->assertFailed();
 
         $this->assertDatabaseCount('users', 0);
+    }
+
+    private function createAdministrator(string $email = 'ada@example.test'): PendingCommand
+    {
+        return $this->artisan('sqliguard:create-admin')
+            ->expectsQuestion('Name', 'Ada Instructor')
+            ->expectsQuestion('Email address', $email)
+            ->expectsQuestion('Password (input is hidden)', self::PASSWORD)
+            ->expectsQuestion('Confirm password', self::PASSWORD);
+    }
+
+    public function test_the_creation_is_audited_as_a_server_command_without_secrets(): void
+    {
+        $this->createAdministrator()->assertSuccessful();
+
+        $administrator = User::query()->where('email', 'ada@example.test')->sole();
+        $entry = AuditLog::query()->sole();
+        $this->assertSame(AuditAction::AccountCreated, $entry->action);
+        $this->assertSame(AuditActorSource::Console, $entry->actor_source);
+        $this->assertNull($entry->actor_user_id);
+        $this->assertNull($entry->actor_name);
+        $this->assertSame($administrator->id, $entry->target_user_id);
+        $this->assertSame('Ada Instructor', $entry->target_name);
+        $this->assertSame(['role' => 'administrator'], $entry->details);
+
+        $raw = json_encode(DB::table('audit_logs')->sole());
+        foreach (['ada@example.test', self::PASSWORD, $administrator->password] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $raw);
+        }
+    }
+
+    public function test_commands_that_create_nothing_write_no_audit_entry(): void
+    {
+        $this->artisan('sqliguard:create-admin', ['--no-interaction' => true])->assertFailed();
+
+        $this->artisan('sqliguard:create-admin')
+            ->expectsQuestion('Name', 'Weak Password')
+            ->expectsQuestion('Email address', 'weak@example.test')
+            ->expectsQuestion('Password (input is hidden)', 'qwertyzz')
+            ->expectsQuestion('Confirm password', 'qwertyzz')
+            ->assertFailed();
+
+        User::factory()->administrator()->create(['email' => 'taken@example.test']);
+        $this->artisan('sqliguard:create-admin')
+            ->expectsConfirmation(self::CONFIRM_ANOTHER, 'no')
+            ->assertSuccessful();
+        $this->artisan('sqliguard:create-admin')
+            ->expectsConfirmation(self::CONFIRM_ANOTHER, 'yes')
+            ->expectsQuestion('Name', 'Duplicate')
+            ->expectsQuestion('Email address', 'taken@example.test')
+            ->expectsQuestion('Password (input is hidden)', self::PASSWORD)
+            ->expectsQuestion('Confirm password', self::PASSWORD)
+            ->assertFailed();
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_an_email_taken_between_validation_and_saving_leaves_no_account_and_no_entry(): void
+    {
+        // Simulates another operator saving the same email after this
+        // command's uniqueness check passed (a race on the unique index).
+        User::creating(function (User $user): void {
+            if ($user->email === 'race@example.test' && DB::table('users')->where('email', 'race@example.test')->doesntExist()) {
+                DB::table('users')->insert([
+                    'name' => 'Other Operator',
+                    'email' => 'race@example.test',
+                    'password' => 'not-a-real-hash',
+                    'role' => 'administrator',
+                ]);
+            }
+        });
+
+        $this->createAdministrator('race@example.test')
+            ->expectsOutput('An account with this email address already exists. No account was created.')
+            ->assertFailed();
+
+        $this->assertDatabaseCount('audit_logs', 0);
+        $this->assertDatabaseMissing('users', ['name' => 'Ada Instructor']);
+    }
+
+    public function test_when_the_audit_entry_cannot_be_written_no_account_is_created(): void
+    {
+        Schema::drop('audit_logs');
+
+        $this->assertThrows(fn () => $this->createAdministrator()->run(), QueryException::class);
+
+        $this->assertDatabaseMissing('users', ['email' => 'ada@example.test']);
     }
 }

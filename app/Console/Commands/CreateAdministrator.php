@@ -2,12 +2,15 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\AuditAction;
 use App\Enums\Role;
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -18,7 +21,8 @@ use Illuminate\Validation\Rules\Password;
  *
  * The password is read with hidden input, validated against the application
  * password policy, stored only as a hash (User `hashed` cast), and never
- * written to the console or logs.
+ * written to the console or logs. The creation is audited as
+ * account.created with source `console` (no acting account).
  */
 #[Signature('sqliguard:create-admin')]
 #[Description('Create an administrator account (prompts for name, email and a hidden password)')]
@@ -74,8 +78,13 @@ class CreateAdministrator extends Command
             'is_active' => true,
         ]);
 
+        // The account and its audit entry (account.created, source console)
+        // are committed together: if either fails, neither is saved.
         try {
-            $user->save();
+            DB::transaction(function () use ($user): void {
+                $user->save();
+                AuditLog::record(AuditAction::AccountCreated, null, $user, ['role' => Role::Administrator]);
+            });
         } catch (UniqueConstraintViolationException) {
             $this->error('An account with this email address already exists. No account was created.');
 
