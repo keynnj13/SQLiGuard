@@ -35,6 +35,7 @@ The project follows the default Laravel 13 layout. New code goes in the conventi
 | `app/Models` | Application models on the `pgsql` connection (`User`, `ComparisonRecord`, `LabControlSetting`) |
 | `database/migrations` | All schema changes, run on `pgsql`. Existing migrations are never edited |
 | `database/provisioning/lab-hardening.sql` | Superuser-only database setup (section 4.3) |
+| `database/provisioning/render-provisioning.sql` | Database setup for Render's managed PostgreSQL, where no superuser is available (section 4.6) |
 | `database/seeders` | Fictitious demonstration data. Never user accounts, which would have known passwords |
 | `resources/views/components/layouts/app.blade.php` | Base Bootstrap layout and authenticated navigation |
 | `resources/views/components/lab-warning.blade.php` | Vulnerable Mode warning banner |
@@ -122,7 +123,7 @@ Neither one stops disclosure from tables the lab account *can* read. Bypassing a
 
 - Demo tables are created by normal Laravel migrations on the default `pgsql` connection, using schema-qualified names. Laravel 13 supports `schema.table` references on PostgreSQL.
 - Because `sqliguard_app` owns the `lab` schema and every table it creates, the same migration can grant access.
-- **There are no default privileges.** A new table in `lab` is invisible to `sqliguard_lab` until a migration grants it explicitly, and only `SELECT` is ever granted.
+- **There are no default privileges for the SQLiGuard roles.** A new table in `lab` is invisible to `sqliguard_lab` until a migration grants it explicitly, and only `SELECT` is ever granted.
 - Do not create functions, views or sequences in `lab` for the lab account to use unless that is separately approved. PostgreSQL grants EXECUTE on new functions to PUBLIC by default. The one approved exception is `lab.demo_password_matches()` (below).
 - Writing the demonstration data, whether by re-seeding (`php artisan db:seed --class=LabDemoSeeder`) or by the administrator reset in Lab Controls (section 11.7), runs through `pgsql`, never through `lab`. Both use `App\Demonstrations\LabDemoDataResetter`, which refuses the `lab` connection.
 - Demo migrations do nothing on non-PostgreSQL drivers. The in-memory SQLite test database has no `lab` schema, and demonstrations always query the real `lab` connection.
@@ -245,6 +246,103 @@ The checks read only system catalogs and the `has_*_privilege()` functions, so a
 | --- | --- | --- |
 | Dedicated, login-less owner role for `lab.demo_password_matches()`, for example `sqliguard_lab_auth`, with SELECT only on `lab.demo_account_credentials` | The function currently runs with `sqliguard_app`'s privileges, which include ownership of every application table. The fixed body cannot reach them, but a narrower owner would contain any future mistake in the function | A superuser change to `database/provisioning/lab-hardening.sql` (create the role, grant it SELECT on the credentials table and CREATE on `lab` or `ALTER FUNCTION … OWNER TO` by a superuser), and a migration strategy for the function and grants that works with a role the application account cannot create |
 | Optionally lower the vulnerable-run timeout (`SET LOCAL statement_timeout = '2s'`) | Cuts oracle throughput and database load by about 60% | Measured: every demonstration sample and test payload completes in under 0.25 s, so no example would break. Assertions that expect `5s` inside the vulnerable transaction, and the documentation, would need updating. The role-level 5s setting can stay |
+
+### 4.6 Render PostgreSQL provisioning (`database/provisioning/render-provisioning.sql`)
+
+Render's managed PostgreSQL gives no superuser access, so `lab-hardening.sql` (section 4.3) cannot run there. `render-provisioning.sql` is its counterpart for that environment. It produces the permission matrix of section 4.1, keeps application tables in `public` and demonstration tables in `lab`, and contains no passwords or other credentials. The local single-host setup (sections 3 and 4.3) is unchanged. On Render `APP_ENV` is `production`, so Vulnerable Mode is refused, but Secure Mode still uses the `lab` connection and its restricted account.
+
+**Assumed environment.** Database `sqliguarddb` on PostgreSQL 16 or later. The script runs as `sqliguarddb_user`, Render's master account, which owns the database and schema `public` and has CREATEDB and CREATEROLE but is not a superuser. PostgreSQL 16 is the minimum because the script relies on its CREATEROLE rules: the creator of a role automatically holds ADMIN OPTION on it, which lets a non-superuser set the lab account's `statement_timeout` and both passwords. The preflight step refuses any other database, an older server, or an account that does not own the database or lacks CREATEROLE.
+
+**Render's default privileges.** Render's database has four global default-privilege entries for its platform role `postgres`, covering tables, sequences, functions and types. They give that role's future objects to `sqliguarddb_user`, and the function and type entries keep PostgreSQL's built-in EXECUTE and USAGE for PUBLIC. Default privileges apply only to objects created by the role they belong to. They therefore never change objects created by `sqliguard_app`, and they grant nothing to `sqliguard_app` or `sqliguard_lab`. The script leaves them unchanged: `sqliguarddb_user` cannot alter another role's default privileges, and they are not SQLiGuard's to change. Check 21 therefore rejects only default privileges that belong to, or grant to, a SQLiGuard role. An object that `postgres` created in `lab` would still fail check 28, and also check 22 or 26 if it were exposed.
+
+| Step | What it does | Why |
+| --- | --- | --- |
+| 0. Preflight | Checks the database name, PostgreSQL 16+, that the executing account owns the database, has CREATEROLE and is not an application role, and that an existing `lab` schema is owned by `sqliguard_app` | Fails before any change. A `lab` schema with another owner is rejected; its ownership is never changed automatically |
+| 1. Roles | Creates `sqliguard_app` and `sqliguard_lab` if missing: LOGIN, no elevated attributes, no memberships, no password. Grants the executing account SET (not INHERIT) on `sqliguard_app` | Neither role can log in until step 7. SET lets the script act as `sqliguard_app` in steps 4 and 5 |
+| 2. Database | `GRANT CONNECT` to both roles; `REVOKE TEMPORARY` from PUBLIC and both roles; `REVOKE CREATE` from both roles | Section 4.1. CONNECT is granted explicitly instead of relying on PostgreSQL's default grant to PUBLIC |
+| 3. Timeout | `ALTER ROLE sqliguard_lab SET statement_timeout = '5s'` | As in section 4.3 |
+| 4. `lab` schema | If missing, created while operating as `sqliguard_app` (`SET LOCAL ROLE`), so it is owned by `sqliguard_app` from the start. The CREATE privilege on the database that this needs is granted and revoked inside the same transaction | `sqliguard_app` never keeps the right to create schemas, and no other session can see the temporary grant |
+| 5. `lab` privileges | As `sqliguard_app`: `REVOKE ALL` from PUBLIC and the lab account, then `GRANT USAGE` to the lab account | USAGE only, never CREATE. No default privileges |
+| Postconditions | Aborts before COMMIT unless `lab` is owned by `sqliguard_app` and `sqliguard_app` holds no CREATE on the database | A mistake in steps 1–5 never commits |
+| 6. `public` | `REVOKE ALL` from PUBLIC and the lab account; `GRANT USAGE, CREATE` to `sqliguard_app` | Keeps the lab account out of the application schema |
+| 7. Passwords | psql `\password` for each role: hidden input, entered twice | psql computes the SCRAM verifier and sends only that, so the plain text never reaches the server, its logs or psql's history |
+
+Steps 0–6 run in one transaction. The script is idempotent: a second run changes nothing. Use `-v skip_passwords=1` to re-run it without resetting the passwords.
+
+**Execution order.** Each step runs only after the previous one has succeeded.
+
+1. **Provision.** Run the script once, interactively, as `sqliguarddb_user` over SSL. psql asks for the master password, then for the two new passwords:
+
+   ```sh
+   psql "host=<Render external hostname> port=5432 dbname=sqliguarddb user=sqliguarddb_user sslmode=require" \
+        -f database/provisioning/render-provisioning.sql
+   ```
+
+   It ends with `PROVISIONING CHECKS PASSED; 8 PENDING UNTIL php artisan migrate`.
+2. **Migrate as `sqliguard_app`.** With the web service's environment below: `php artisan migrate --force`.
+3. **Seed as `sqliguard_app`.** `php artisan db:seed --class=LabDemoSeeder --force`. `LabDemoDataResetter` writes through `pgsql` and refuses `lab` (section 4.2). `--force` is needed because `APP_ENV` is `production`.
+4. **Final verification.**
+
+   ```sh
+   psql "host=<Render external hostname> port=5432 dbname=sqliguarddb user=sqliguarddb_user sslmode=require" \
+        -v verify_only=1 -v expect_migrated=1 -f database/provisioning/render-provisioning.sql
+   ```
+
+   It must end with `ALL 34 CHECKS PASSED`. Otherwise the summary row reports `VERIFICATION FAILED` with the counts, and psql exits with a nonzero status after an error that names every failed check.
+
+The first administrator is then created with `php artisan sqliguard:create-admin` (section 5.5).
+
+**Application connection settings.** Set as Render environment variables of the web service. The passwords are the ones entered in step 1 and are stored only there, never in the repository or the Docker image.
+
+| Variable | Value |
+| --- | --- |
+| `DB_CONNECTION` | `pgsql` |
+| `DB_HOST`, `DB_PORT` | Render internal hostname and port |
+| `DB_DATABASE` | `sqliguarddb` |
+| `DB_USERNAME`, `DB_PASSWORD` | `sqliguard_app` and its password |
+| `LAB_DB_HOST`, `LAB_DB_PORT` | Render internal hostname and port |
+| `LAB_DB_DATABASE` | `sqliguarddb`. Required: `config/database.php` defaults it to `sqliguardDB` |
+| `LAB_DB_USERNAME`, `LAB_DB_PASSWORD` | `sqliguard_lab` and its password |
+
+**The Render master credential is never used by the application.** `sqliguarddb_user` owns the database and schema `public` and holds ADMIN OPTION on both roles. If Laravel connected with it, application and demonstration access would no longer be separated by account, and migrations would create tables owned by the wrong role (verification check 28 detects this). A person uses it only to run this script. It must not appear in `DB_*` or `LAB_DB_*`. Render's connection strings contain the master account, and a `DB_URL` or `LAB_DB_URL` value overrides the separate settings, so neither URL variable is set.
+
+**SSL.** Every connection from outside Render's private network, such as psql from a developer machine in steps 1 and 4, must use SSL (`sslmode=require` at least). The application connects over Render's internal network: use the internal hostname for both connections. The `lab` connection's `sslmode` is fixed at `prefer` in `config/database.php` (only `pgsql` reads `DB_SSLMODE`), so it cannot be raised to `require` without a code change.
+
+**Verification.** The script ends with 34 read-only checks, run on catalogs and `has_*_privilege()` inside a `READ ONLY` transaction that is rolled back. Checks 1–26 cover the provisioning. Checks 27–34 cover objects that the migrations create and report `PENDING` until then; with `-v expect_migrated=1`, `PENDING` counts as a failure. Objects are found through the catalogs rather than by name, because a name lookup inside `lab` needs USAGE on it, which `sqliguarddb_user` does not have. `-v verify_only=1` runs the checks alone, without any change, for example to inspect a database before provisioning it.
+
+The output lists every check as `PASS`, `FAIL` or `PENDING`, followed by a `SUMMARY` row:
+
+| Summary row | Meaning | psql exit status |
+| --- | --- | --- |
+| `PROVISIONING CHECKS PASSED; 8 PENDING UNTIL php artisan migrate` | Provisioned, not yet migrated | 0 |
+| `ALL 34 CHECKS PASSED` | Provisioned and migrated | 0 |
+| `VERIFICATION FAILED: <n> PASS, <n> FAIL, <n> PENDING` | At least one check failed, or one is pending with `expect_migrated` | Nonzero |
+
+On failure, the full table is printed first. A separate statement then raises the error `VERIFICATION FAILED: …`, which names every failed check (and, with `expect_migrated`, every pending one). Because of `ON_ERROR_STOP`, psql stops with a nonzero exit status. The query hands the problem list to that statement through a transaction-local setting (`set_config(…, true)`), which is not a write. Section 4.3 differs here: its failed run prints only the error.
+
+**Failures before provisioning are expected.** On a database without the two roles and the `lab` schema, as Render's is before step 1, checks 2, 3 and 8–20 fail and checks 27–34 are pending: 11 PASS, 15 FAIL, 8 PENDING, with a nonzero exit status. Of the 11 passes, checks 4–7 and 21–26, except 22, hold only because the roles and the schema do not exist yet; they become meaningful after provisioning. Checks 1 and 22 are meaningful already. Any other failure before provisioning, such as check 1 or 22, is a real discrepancy and must be explained before step 1.
+
+**Local test (2026-12-09).** Provisioning has not yet been run against Render. Tested in disposable Docker containers on PostgreSQL 16.16 and 18.7, with a non-superuser owner that reproduces the arrangement above. Both versions gave identical results:
+
+- verification before provisioning reported 11 PASS, 15 FAIL (checks 2, 3 and 8–20) and 8 PENDING, then exited with status 3 without changing the catalogs
+- a `lab` schema with the wrong owner was rejected, and nothing was created
+- three provisioning runs left identical catalog state
+- before migrations, 26 checks passed and 8 were pending
+- all ten migrations and `LabDemoSeeder` succeeded as `sqliguard_app`
+- the final verification reported `ALL 34 CHECKS PASSED`
+- a deliberate `SELECT` grant on `lab.demo_account_credentials` made checks 25, 29 and 31 fail, with the full table printed and exit status 3
+- with Render's four default-privilege entries for `postgres` reproduced, the final verification reported `ALL 34 CHECKS PASSED`, every object created by `sqliguard_app` had the same owner and ACL as on a database without them, and the entries were left unchanged. Default privileges belonging to or granted to a SQLiGuard role, and a function created by `postgres` in `lab`, were each reported as failures. The full test suite also passed against such a database, because `LabDemoPrivilegesTest` applies the same default-privilege rule as check 21
+- the lab account was refused `public`, the fake credentials, TEMP, CREATE and INSERT
+- the `lab-database` test group (194 tests) passed against the provisioned database
+
+**Limitations.**
+
+- Tested against a reproduction, not Render itself. Run `-v verify_only=1` first to see the actual state.
+- `\password` needs an interactive terminal. The passwords cannot be piped in or set in CI.
+- `sqliguarddb_user` keeps full control: it owns the database and `public` and holds ADMIN OPTION on both roles and SET on `sqliguard_app`. This is inherent to Render's master account.
+- PUBLIC keeps CONNECT on the database, as with `lab-hardening.sql`. Other roles could connect but have no access to `public` or `lab`.
+- `pg_hba.conf` is not available, so access cannot be limited per role. Render's network rules (internal network, external IP allow-list) apply to every role.
+- PostgreSQL 15 and older are refused: their CREATEROLE rules differ.
 
 ## 5. Roles and Feature Boundaries
 
@@ -435,7 +533,7 @@ No default or seeded administrator exists, and `DatabaseSeeder` creates no accou
   | `tests/Feature/Http/Controllers/DemonstrationControllerTest.php` | Guest refusal, both roles allowed, 404 for unknown demonstrations, samples, validation, rate limit, student still blocked from accounts, plus † full HTTP comparison, escaping, local-only restriction |
   | † `tests/Feature/Demonstrations/DemonstrationRunnerTest.php` | All three demonstrations: baseline, attack, secure bindings and structure, no fake passwords or digests in results, no application rows, local-only restriction, safe error messages |
   | † `tests/Feature/Demonstrations/VulnerableQueryExecutorTest.php` | Server-side prepare rejects two complete statements, stacked DROP fails, new connection per execution and never shared with Secure Mode, injected session settings do not persist, row cap, value truncation, refusal outside `local` |
-  | † `tests/Feature/Database/LabDemoPrivilegesTest.php` | Connection accounts, SELECT on exactly the granted tables, no writes, no access to credentials, app owns everything, no default privileges, no CREATE. For the function: exact signature, `boolean` return type, owner, SECURITY DEFINER, STABLE, STRICT and pinned `search_path`; native PHP Boolean result without casting; exact EXECUTE grants (no PUBLIC, no grant option); the lab account can execute only this function; no other functions in `lab`; non-sample fake accounts reject guessable passwords |
+  | † `tests/Feature/Database/LabDemoPrivilegesTest.php` | Connection accounts, SELECT on exactly the granted tables, no writes, no access to credentials, app owns everything, no default privileges belonging to or granted to the SQLiGuard roles, no CREATE. For the function: exact signature, `boolean` return type, owner, SECURITY DEFINER, STABLE, STRICT and pinned `search_path`; native PHP Boolean result without casting; exact EXECUTE grants (no PUBLIC, no grant option); the lab account can execute only this function; no other functions in `lab`; non-sample fake accounts reject guessable passwords |
   | `tests/Unit/Database/Seeders/LabDemoSeederTest.php` | Random fake passwords: 20 characters, contain a letter, a number and a symbol, are never repeated, and are never printed. The published sample is unchanged |
 - Validation, classification and history (Phase 4). † marks tests in group `lab-database`. History tests write only to the in-memory SQLite test database; the PostgreSQL tests read the system catalogs through the `lab` connection and never insert into `sqliguardDB`.
 

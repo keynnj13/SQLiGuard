@@ -237,9 +237,35 @@ class LabDemoPrivilegesTest extends TestCase
         $this->assertSame([], $accepted, 'A fake account other than the published sample accepted a guessable password. Re-run LabDemoSeeder.');
     }
 
+    /**
+     * Same rule as check 21 of render-provisioning.sql: default privileges
+     * apply only to objects created by the role they belong to, so entries of
+     * other roles (such as Render's for `postgres`) cannot reach objects
+     * created by sqliguard_app. None may belong to a SQLiGuard role, and none
+     * may grant anything to one.
+     */
     public function test_no_default_privileges_would_expose_future_tables(): void
     {
-        $this->assertSame([], DB::connection('lab')->select('select 1 from pg_default_acl'));
+        $roles = ['sqliguard_app', 'sqliguard_lab'];
+
+        $this->assertSame(2, (int) DB::connection('lab')->selectOne(
+            'select count(*) as roles from pg_roles where rolname in (?, ?)',
+            $roles,
+        )->roles, 'Both SQLiGuard roles must exist, or the check below would match nothing.');
+
+        $entries = DB::connection('lab')->select(
+            "select pg_get_userbyid(d.defaclrole) as owner, d.defaclobjtype::text as object_type,
+                    coalesce(nullif(d.defaclnamespace, 0)::regnamespace::text, '(global)') as schema,
+                    d.defaclacl::text as acl
+             from pg_default_acl d
+             where d.defaclrole in (select oid from pg_roles where rolname in (?, ?))
+                or exists (select 1 from aclexplode(d.defaclacl) a
+                           where a.grantee in (select oid from pg_roles where rolname in (?, ?)))
+             order by 1, 2, 3",
+            [...$roles, ...$roles],
+        );
+
+        $this->assertSame([], $entries, 'Default privileges must not belong to or grant to sqliguard_app or sqliguard_lab: every future lab table is granted explicitly by its migration.');
     }
 
     public function test_lab_account_cannot_create_a_table_in_the_lab_schema(): void
