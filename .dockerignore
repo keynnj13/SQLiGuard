@@ -1,0 +1,67 @@
+# Secrets and local environment files (supplied by Render at runtime instead)
+.env
+.env.*
+auth.json
+*.key
+*.pem
+
+# Version control and editor / agent tooling
+.git
+.gitattributes
+.idea
+.vscode
+.zed
+.nova
+.agents
+.claude
+.codex
+.cursor
+.mcp.json
+AGENTS.md
+CLAUDE.md
+boost.json
+opencode.json
+.phpactor.json
+_ide_helper.php
+Homestead.json
+Homestead.yaml
+
+# Dependencies and build output (rebuilt inside the image)
+node_modules
+vendor
+public/build
+public/hot
+public/storage
+public/fonts-manifest.dev.json
+
+# Local runtime state: logs, sessions, compiled views, caches.
+# bootstrap/cache/*.php lists local dev-only providers (e.g. Collision) and
+# would break a --no-dev install.
+storage/logs/*
+storage/pail
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/testing/*
+storage/framework/views/*
+storage/app/private/*
+storage/app/public/*
+bootstrap/cache/*.php
+
+# Local databases and superuser-only provisioning (not used by the web app)
+database/*.sqlite
+database/*.sqlite-journal
+database/provisioning
+
+# Tests, documentation and tooling not needed at runtime
+tests
+docs
+phpunit.xml
+.phpunit.cache
+.phpunit.result.cache
+*.log
+.DS_Store
+Thumbs.db
+
+# Docker files themselves
+Dockerfile
+.dockerignore

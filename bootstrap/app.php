@@ -23,6 +23,14 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountIsActive::class,
         ]);
 
+        // Behind a TLS-terminating proxy (Render), trust only X-Forwarded-Proto,
+        // so URLs, redirects and asset links use https. Which proxies are
+        // trusted comes from TRUSTED_PROXIES (config/trustedproxy.php); unset,
+        // none are, as in the local lab. X-Forwarded-For and X-Forwarded-Host
+        // stay untrusted, so a client cannot change $request->ip() (part of the
+        // login throttle key) or the host in generated URLs.
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_PROTO);
+
         // Demonstration submissions must reach both modes exactly as typed,
         // including surrounding spaces. Trimming is skipped only for
         // POST /demonstrations/{tautology|union|comment}; every other request
