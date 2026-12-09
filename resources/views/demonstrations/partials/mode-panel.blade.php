@@ -7,6 +7,7 @@
     [$statusTone, $statusLabel] = match ($result->status) {
         App\Demonstrations\ModeResult::EXECUTED => ['success', 'Executed'],
         App\Demonstrations\ModeResult::FAILED => ['danger', 'Database error'],
+        App\Demonstrations\ModeResult::REFUSED => ['neutral', 'Skipped (restricted)'],
         default => ['neutral', 'Not executed'],
     };
 @endphp

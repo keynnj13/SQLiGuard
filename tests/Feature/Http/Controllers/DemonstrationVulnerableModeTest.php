@@ -104,7 +104,8 @@ class DemonstrationVulnerableModeTest extends TestCase
         $response->assertOk()
             ->assertSee(VulnerableModeState::DisabledByAdministrator->refusalMessage())
             ->assertSee(VulnerableModeState::DisabledByAdministrator->pageNotice())
-            ->assertSee('Not compared')
+            ->assertSee('Secure Mode only')
+            ->assertSee('Skipped (restricted)')
             ->assertSee('data-classification="comment"', false)
             ->assertDontSee(self::BANNER);
 
@@ -135,7 +136,9 @@ class DemonstrationVulnerableModeTest extends TestCase
 
         $response = $this->runAs(User::factory()->administrator()->create(), DemonstrationType::Comment, ['team' => "team-alpha' --"]);
 
-        $response->assertOk()->assertSee(VulnerableModeState::NotLocal->refusalMessage());
+        $response->assertOk()->assertSee(VulnerableModeState::NotLocal->refusalMessage())
+            ->assertSee('Secure Mode only')
+            ->assertSee('Skipped (restricted)');
         $this->assertSame(ModeResult::REFUSED, $response->viewData('comparison')->vulnerable->status);
         $this->assertSame(ModeResult::EXECUTED, $response->viewData('comparison')->secure->status);
     }

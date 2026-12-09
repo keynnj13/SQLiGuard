@@ -600,7 +600,10 @@ Routes (`auth`, `auth.session`, `role:administrator,student`):
 6. The comparison badge comes from `Comparison::inputAlteredQuery()`:
    - "Input altered the vulnerable query" (`true`): Vulnerable Mode failed, or returned different rows from Secure Mode (compared order-insensitively)
    - "Same behavior in both modes" (`false`): both executed and returned the same rows
-   - "Not compared" (`null`): Vulnerable Mode was refused, or it executed but Secure Mode did not
+   - "Secure Mode only" (`null`, and `Comparison::secureOnly()`): the server refused Vulnerable Mode (section 11.1) and Secure Mode executed. An informational notice states that Secure Mode executed successfully and that Vulnerable Mode was safely skipped because of the server restriction. The Vulnerable Mode panel's status badge reads "Skipped (restricted)" and shows the fixed refusal reason
+   - "Not compared" (`null`): any other case that cannot be compared, that is, Secure Mode did not execute
+
+   "Secure Mode only" is a display label. `inputAlteredQuery()` still returns `null` for it, so history and the dashboard statistics keep recording and counting it as "Not compared" (sections 10 and 12).
 
    Secure Mode always treats the input as data, so it defines the intended behavior. The comparison is based on **returned rows**: an injection that changes the query's structure but returns the same rows (for example `x' AND 1=0 --` in the Comment demonstration) is reported as "Same behavior in both modes".
 7. `ComparisonRecorder` saves one metadata-only history record for the completed comparison (section 10). If saving fails, the page still shows the full comparison with the fixed notice "Comparison completed, but its history could not be saved. The results are still available on this page."
@@ -900,6 +903,7 @@ There is no separate audit table; the row records only the last change.
 When Vulnerable Mode is disabled by an administrator (or the setting is unavailable) in `local`:
 
 - the comparison still completes: Vulnerable Mode returns the existing `refused` result with the fixed reason, Secure Mode runs normally, and the input is still classified
+- the comparison page shows "Secure Mode only" with the notice that Secure Mode executed successfully and Vulnerable Mode was safely skipped, and the Vulnerable Mode panel reads "Skipped (restricted)" (section 9.1). The same display applies outside `local`, for example on Render, where `APP_ENV` is `production`
 - the lab warning banner is hidden, and the demonstration pages explain why only Secure Mode will run
 - history records the comparison with the existing `refused` metadata only (no row count, no duration, `results_differ` `NULL`)
 - the read-only transaction, fresh connection, statement timeout, row limit and result handling of Vulnerable Mode are unchanged, and `Comparison::inputAlteredQuery()` is unchanged

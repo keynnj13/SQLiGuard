@@ -100,10 +100,18 @@
                     <span class="badge text-bg-danger fs-6">Input altered the vulnerable query</span>
                 @elseif ($altered === false)
                     <span class="badge text-bg-success fs-6">Same behavior in both modes</span>
+                @elseif ($comparison->secureOnly())
+                    <span class="badge text-bg-info fs-6">Secure Mode only</span>
                 @else
                     <span class="badge text-bg-secondary fs-6">Not compared</span>
                 @endif
             </div>
+
+            @if ($comparison->secureOnly())
+                <div class="alert alert-info py-2" role="status" data-comparison-status="secure-only">
+                    Secure Mode executed successfully. Vulnerable Mode was safely skipped because of the server restriction, so there is no vulnerable result to compare.
+                </div>
+            @endif
 
             @if (($historyRecorded ?? null) === false)
                 <div class="alert alert-warning py-2" role="status">

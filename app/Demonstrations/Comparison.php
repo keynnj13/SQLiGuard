@@ -46,6 +46,18 @@ final class Comparison
     }
 
     /**
+     * Whether only Secure Mode produced a result: the server refused
+     * Vulnerable Mode (VulnerableMode) and Secure Mode executed.
+     *
+     * Display only. inputAlteredQuery() still returns null for this case, so
+     * history and statistics keep counting it as not compared.
+     */
+    public function secureOnly(): bool
+    {
+        return $this->vulnerable->status === ModeResult::REFUSED && $this->secure->executed();
+    }
+
+    /**
      * @return array{vulnerable: string, secure: string, why: string, principle: string}
      */
     public function explanations(): array
@@ -64,10 +76,11 @@ final class Comparison
             ? "The SQL text was fixed before your input arrived. The values were sent separately as {$parameterCount} bound parameter(s), and the database treated each one purely as data, never as SQL. Result: {$this->secure->summary}"
             : 'The secure query could not run. '.$this->secure->message;
 
-        $why = match ($altered) {
-            true => 'Both modes received exactly the same input. In Vulnerable Mode the input was concatenated into the SQL code, so its quotes and keywords changed the query\'s structure. In Secure Mode the query structure was compiled first and the input could only ever fill a value slot.',
-            false => 'With this input both modes behave the same, because it contains nothing that changes SQL syntax. Try an attack sample: only Vulnerable Mode lets the input change the query.',
-            null => 'Only Secure Mode ran, so the two behaviors cannot be compared here. Secure Mode keeps the intended query structure for any input.',
+        $why = match (true) {
+            $altered === true => 'Both modes received exactly the same input. In Vulnerable Mode the input was concatenated into the SQL code, so its quotes and keywords changed the query\'s structure. In Secure Mode the query structure was compiled first and the input could only ever fill a value slot.',
+            $altered === false => 'With this input both modes behave the same, because it contains nothing that changes SQL syntax. Try an attack sample: only Vulnerable Mode lets the input change the query.',
+            $this->secureOnly() => 'Secure Mode executed successfully. Vulnerable Mode was safely skipped because of the server restriction, so there is no vulnerable result to compare it with. Secure Mode kept the intended query structure for this input, as it does for any input.',
+            default => 'Secure Mode did not complete successfully, so no valid comparison is available. Secure Mode\'s result defines the intended behavior that Vulnerable Mode is compared against, and the Secure Mode panel shows why it could not run.',
         };
 
         return [
